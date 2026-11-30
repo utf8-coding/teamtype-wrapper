@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $EUID != 0 || $# != 1 ]]; then
+    printf 'Usage: sudo bash deploy/bootstrap TT_ADMIN_PUBLIC_KEY\n' >&2
+    exit 2
+fi
+
+source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+ssh-keygen -lf "$1" >/dev/null
+mapfile -t keys < "$1"
+if [[ ${#keys[@]} != 1 || ! ${keys[0]} =~ ^ssh-ed25519\ ([a-zA-Z0-9+/=]+)([[:space:]].*)?$ ]]; then
+    printf 'Provide one Ed25519 public key.\n' >&2
+    exit 2
+fi
+key="ssh-ed25519 ${BASH_REMATCH[1]}"
+if ! id tt >/dev/null 2>&1; then
+    useradd --create-home --user-group --shell /bin/bash tt
+fi
+tt_home=$(getent passwd tt | cut -d: -f6)
+if [[ $tt_home != /home/tt || $(id -gn tt) != tt ]]; then
+    printf 'Account tt must have the dedicated home /home/tt and group tt.\n' >&2
+    exit 1
+fi
+
+binary=/usr/local/bin/teamtype
+if [[ ! -x $binary ]]; then
+    if [[ -x $source_dir/../bin/teamtype ]]; then
+        binary="$source_dir/../bin/teamtype"
+    else
+        /bin/bash "$source_dir/install-teamtype"
+    fi
+fi
+version=$("$binary" --version)
+[[ $version =~ ^teamtype\ [0-9]+\.[0-9]+\.[0-9]+($|[[:space:]]) ]]
+if [[ $binary != /usr/local/bin/teamtype ]]; then
+    install -m 0755 "$binary" /usr/local/bin/teamtype
+fi
+runuser -u tt -- /bin/bash -c '
+    set -euo pipefail
+    umask 077
+    template_dir="$1/teamtype_share/.templates"
+    mkdir -p -- "$template_dir"
+    draft=$(mktemp "$template_dir/.latex-ignore.XXXXXXXX")
+    trap '\''rm -f -- "$draft"'\'' EXIT
+    cat > "$draft"
+    mv -T -- "$draft" "$template_dir/latex.ignore"
+' bash "$tt_home" < "$source_dir/../templates/.teamtypeignore"
+install -m 0755 "$source_dir/teamtype-admin" /usr/local/bin/teamtype-admin
+if [[ ! -e /usr/local/bin/restarttt && ! -L /usr/local/bin/restarttt ]]; then
+    ln -s -- teamtype-admin /usr/local/bin/restarttt
+elif [[ $(readlink /usr/local/bin/restarttt) != teamtype-admin ]]; then
+    printf 'Installation path already in use: /usr/local/bin/restarttt\n' >&2
+    exit 1
+fi
+install -m 0644 "$source_dir/teamtype-share@.service" /etc/systemd/user/teamtype-share@.service
+install -m 0755 "$source_dir/teamtype-update-check" /usr/local/bin/teamtype-update-check
+install -m 0644 "$source_dir/teamtype-update-check.service" "$source_dir/teamtype-update-check.timer" /etc/systemd/system/
+
+chmod 0700 "$tt_home"
+runuser -u tt -- /bin/bash -s -- "$tt_home" "$key" <<'TT'
+set -euo pipefail
+umask 077
+mkdir -p -- "$1/.ssh" "$1/.local/state/teamtype"
+chmod 0700 "$1/.ssh" "$1/.local/state/teamtype"
+authorized="restrict,command=\"/usr/local/bin/teamtype-admin\" $2"
+auth_file="$1/.ssh/authorized_keys"
+touch -- "$auth_file"
+chmod 0600 "$auth_file"
+if ! grep -Fxq -- "$authorized" "$auth_file"; then
+    printf '%s\n' "$authorized" >> "$auth_file"
+fi
+TT
+tt_uid=$(id -u tt)
+loginctl enable-linger tt
+systemctl start "user@$tt_uid.service"
+runuser -u tt -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="/run/user/$tt_uid" systemctl --user daemon-reload
+systemctl daemon-reload
+systemctl enable --now teamtype-update-check.timer

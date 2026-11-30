@@ -1,0 +1,19 @@
+[Unit]
+Description=Teamtype share for %i
+ConditionUser=tt
+
+[Service]
+Type=exec
+WorkingDirectory=%h/teamtype_share/%i
+ExecStartPre=/usr/bin/mkdir -p -m 0700 .teamtype
+ExecStart=/usr/local/bin/teamtype share --no-join-code --show-secret-address
+StandardOutput=truncate:%h/.local/state/teamtype/%i.log
+StandardError=journal
+UMask=0077
+NoNewPrivileges=true
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

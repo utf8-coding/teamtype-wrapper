@@ -1,0 +1,58 @@
+#!/bin/bash
+set -euo pipefail
+
+if (( $# > 1 )); then
+    printf 'Usage: bash deploy/install-teamtype [BIN_DIR]\n' >&2
+    exit 2
+fi
+
+version=0.9.3
+bin_dir=${1:-/usr/local/bin}
+platform="$(uname -s):$(uname -m)"
+case "$platform" in
+    Linux:x86_64)
+        asset=x86_64-unknown-linux-musl
+        digest=e458696903536ba59f2ee4d0bcac9e09b8f695426e038b426dc61875c697ff44
+        ;;
+    Linux:aarch64)
+        asset=aarch64-unknown-linux-musl
+        digest=f3ef5ecc2a0aa92b094e8ee13ff8cd3134ef7601fef728ad998d5201015466f2
+        ;;
+    Darwin:arm64|Darwin:x86_64)
+        asset=universal-apple-darwin
+        digest=e044ea41d62aa2a63a7d0ae4b33b271e0b2ed07e0d659882a0a704ee9b2ef2ce
+        ;;
+    *)
+        printf 'No Teamtype release package for %s.\n' "$platform" >&2
+        exit 1
+        ;;
+esac
+
+if command -v sha256sum >/dev/null; then
+    checksum=(sha256sum)
+else
+    checksum=(shasum -a 256)
+fi
+
+mkdir -p -- "$bin_dir"
+binary="$bin_dir/teamtype"
+if [[ -d $binary ]]; then
+    printf 'Installation path is a directory: %s\n' "$binary" >&2
+    exit 1
+fi
+scratch=$(mktemp -d "$bin_dir/.teamtype-install.XXXXXXXX")
+trap 'rm -f -- "$scratch/archive.tar.gz" "$scratch/teamtype"; rmdir -- "$scratch"' EXIT
+
+curl -fsSL --connect-timeout 10 --max-time 120 \
+    "https://github.com/teamtype/teamtype/releases/download/v$version/teamtype-$asset.tar.gz" \
+    -o "$scratch/archive.tar.gz"
+(cd -- "$scratch" && printf '%s  archive.tar.gz\n' "$digest" | "${checksum[@]}" -c)
+tar -xOzf "$scratch/archive.tar.gz" teamtype > "$scratch/teamtype"
+chmod 0755 "$scratch/teamtype"
+installed_version=$("$scratch/teamtype" --version)
+if [[ $installed_version != "teamtype $version" && $installed_version != "teamtype $version "* ]]; then
+    printf 'Unexpected Teamtype version: %s\n' "$installed_version" >&2
+    exit 1
+fi
+mv -f -- "$scratch/teamtype" "$binary"
+printf 'Installed %s at %s\n' "$installed_version" "$binary"

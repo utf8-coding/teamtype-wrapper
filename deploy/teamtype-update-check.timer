@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Teamtype to the latest stable release daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

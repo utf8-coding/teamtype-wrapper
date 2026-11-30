@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Manage Teamtype projects as the unprivileged tt account."""
+
+import argparse
+import fcntl
+import os
+import pwd
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+SHARE = Path.home() / 'teamtype_share'
+STATE = Path.home() / '.local/state/teamtype'
+IGNORE_TEMPLATE = SHARE / '.templates/latex.ignore'
+NAME = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
+ADDRESS = re.compile(r'(?<![0-9a-f])[0-9a-f]{64}#[0-9a-f]{64}(?![0-9a-f])')
+
+
+def name_arg(value):
+    if not NAME.fullmatch(value):
+        raise argparse.ArgumentTypeError('Use 1–32 lowercase letters, digits or hyphens, starting with a letter.')
+    return value
+
+
+def unit(action, name, *options, capture=False):
+    return subprocess.run(['systemctl', '--user', action, *options, f'teamtype-share@{name}.service'],
+                          check=True, stdout=subprocess.PIPE if capture else subprocess.DEVNULL, text=True)
+
+
+def project(name):
+    path = SHARE / name
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError(f'Project not found: {name}')
+    return path
+
+
+def code(name):
+    project(name)
+    unit('is-active', name, '--quiet')
+    output = STATE / f'{name}.log'
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if output.is_file():
+            matches = ADDRESS.findall(output.read_text(encoding='utf-8', errors='replace'))
+            if matches:
+                return 'peer=' + matches[-1]
+        time.sleep(0.2)
+    raise ValueError(f'Teamtype has not published a code for {name}.')
+
+
+def project_names():
+    for path in sorted(SHARE.iterdir()):
+        if NAME.fullmatch(path.name) and path.is_dir() and not path.is_symlink():
+            yield path.name
+
+
+def list_projects(_name):
+    for name in project_names():
+        print(name)
+
+
+def restart(name):
+    if name is None:
+        names = [entry for entry in project_names()
+                 if unit('show', entry, '--property=ActiveState', '--value', capture=True).stdout.strip() == 'active']
+        if not names:
+            print('No active Teamtype projects.')
+            return
+    else:
+        names = [name]
+
+    for name in names:
+        key = project(name) / '.teamtype/key'
+        if not key.is_file():
+            raise ValueError(f'Missing Teamtype identity for {name}.')
+        unit('restart', name)
+        code(name)
+        print(f'Restarted {name}')
+
+
+def create(name):
+    path = SHARE / name
+    if not os.path.lexists(path):
+        ignore_rules = IGNORE_TEMPLATE.read_bytes()
+        with tempfile.TemporaryDirectory(prefix='.create-', dir=SHARE) as staging:
+            draft = Path(staging) / name
+            draft.mkdir(mode=0o700)
+            (draft / '.teamtypeignore').write_bytes(ignore_rules)
+            draft.rename(path)
+    project(name)
+    unit('enable', name, '--now')
+    print(code(name))
+
+
+def delete(name):
+    path = project(name)
+    trash = SHARE / '.trash'
+    trash.mkdir(mode=0o700, exist_ok=True)
+    destination = Path(tempfile.mkdtemp(prefix=f'{name}-', dir=trash))
+    unit('disable', name, '--now')
+    path.rename(destination / name)
+    (STATE / f'{name}.log').unlink(missing_ok=True)
+    print(f'Moved {name} to {destination / name}')
+
+
+def rename(name, new_name):
+    source = project(name)
+    destination = SHARE / new_name
+    if os.path.lexists(destination):
+        raise ValueError(f'Project path already exists: {new_name}')
+
+    info = unit('show', name, '--property=ActiveState,UnitFileState', capture=True).stdout
+    states = dict(line.split('=', 1) for line in info.splitlines() if '=' in line)
+    enabled = states['UnitFileState'] in ('enabled', 'enabled-runtime')
+    enable_options = ('--runtime',) if states['UnitFileState'] == 'enabled-runtime' else ()
+    active = states['ActiveState'] in ('active', 'activating', 'reloading')
+    old_code = code(name) if states['ActiveState'] == 'active' else None
+
+    moved = False
+    try:
+        unit('stop', name)
+        if enabled:
+            unit('disable', name, *enable_options)
+        source.rename(destination)
+        moved = True
+        if enabled:
+            unit('enable', new_name, *enable_options)
+        if active:
+            unit('start', new_name)
+            if old_code is not None and code(new_name) != old_code:
+                raise ValueError('The share code changed after renaming the project.')
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        try:
+            if moved:
+                unit('stop', new_name)
+                if enabled:
+                    unit('disable', new_name, *enable_options)
+                destination.rename(source)
+            if enabled:
+                unit('enable', name, *enable_options)
+            if active:
+                unit('start', name)
+        except (OSError, subprocess.CalledProcessError) as recovery:
+            location = destination if destination.is_dir() else source
+            raise ValueError(f'Rename failed: {exc}. Recovery failed: {recovery}. Check {location}.') from recovery
+        raise
+
+    (STATE / f'{name}.log').unlink(missing_ok=True)
+    print(f'Renamed {name} to {new_name}')
+
+
+def reset_code(name):
+    path = project(name)
+    metadata = path / '.teamtype'
+    if metadata.is_symlink() or not metadata.is_dir():
+        raise ValueError(f'Missing Teamtype state for {name}. Start the project first.')
+    backup = Path(tempfile.mkdtemp(prefix='.reset-', dir=SHARE))
+    previous = backup / 'previous'
+    unit('stop', name)
+    metadata.rename(previous)
+    try:
+        unit('start', name)
+        new_code = code(name)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        unit('stop', name)
+        if os.path.lexists(metadata):
+            metadata.rename(backup / 'failed')
+        previous.rename(metadata)
+        unit('start', name)
+        shutil.rmtree(backup)
+        raise
+    shutil.rmtree(backup)
+    print(new_code)
+
+
+def show_code(name):
+    print(code(name))
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='teamtype-admin', description=__doc__)
+    commands = parser.add_subparsers(dest='command')
+    command = commands.add_parser('list', help='List projects')
+    command.set_defaults(action=list_projects, project=None)
+    command = commands.add_parser('restarttt', help='Restart one project or all running projects')
+    command.add_argument('project', type=name_arg, nargs='?')
+    command.set_defaults(action=restart)
+    command = commands.add_parser('rename', help='Rename a project while keeping its share code')
+    command.add_argument('project', metavar='old_name', type=name_arg)
+    command.add_argument('new_project', metavar='new_name', type=name_arg)
+    command.set_defaults(action=rename)
+    for name, action, description in (
+        ('create', create, 'Create or start a project and print its code'),
+        ('delete', delete, 'Stop a project and move it to the project trash'),
+        ('code', show_code, 'Print a project code'),
+        ('reset-code', reset_code, 'Create a new share identity while keeping the project files'),
+    ):
+        command = commands.add_parser(name, help=description)
+        command.add_argument('project', type=name_arg)
+        command.set_defaults(action=action)
+
+    try:
+        original = os.environ.get('SSH_ORIGINAL_COMMAND')
+        arguments = shlex.split(original) if original is not None else sys.argv[1:]
+        if original is None and Path(sys.argv[0]).name == 'restarttt':
+            arguments = ['restarttt', *arguments]
+        args = parser.parse_args(arguments)
+        if args.command is None:
+            parser.print_help()
+            return 0
+        if pwd.getpwuid(os.geteuid()).pw_name != 'tt':
+            raise ValueError('Run this command as the tt account.')
+        runtime = f'/run/user/{os.geteuid()}'
+        os.environ['XDG_RUNTIME_DIR'] = runtime
+        os.environ['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={runtime}/bus'
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (STATE / 'admin.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if args.command == 'rename':
+                args.action(args.project, args.new_project)
+            else:
+                args.action(args.project)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f'teamtype-admin: {exc}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

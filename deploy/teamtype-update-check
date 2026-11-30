@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Install newer stable Teamtype releases and report failures to stderr."""
+
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+
+TEAMTYPE = Path('/usr/local/bin/teamtype')
+LATEST_RELEASE = 'https://api.github.com/repos/teamtype/teamtype/releases/latest'
+RELEASE_DOWNLOAD = 'https://github.com/teamtype/teamtype/releases/download'
+VERSION = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)')
+SERVICE = re.compile(r'teamtype-share@([a-z][a-z0-9-]{0,31})\.service')
+ADDRESS = re.compile(rb'[0-9a-f]{64}#[0-9a-f]{64}')
+
+
+def version_number(version):
+    match = VERSION.fullmatch(version)
+    if match is None:
+        raise ValueError(f'Expected a stable Teamtype version, got {version!r}')
+    return tuple(int(part) for part in match.groups())
+
+
+def run(command, timeout=5):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    if result.returncode:
+        details = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(f'Command failed (exit {result.returncode}): {details or command[-1]}')
+    return result.stdout
+
+
+def binary_version(binary, as_user):
+    words = run([*as_user, str(binary), '--version']).split()
+    if len(words) < 2 or words[0] != 'teamtype':
+        raise ValueError(f'Unexpected --version output from {binary}')
+    return version_number(words[1])
+
+
+def download_binary(release, directory):
+    architecture = platform.machine()
+    if architecture not in ('x86_64', 'aarch64'):
+        raise ValueError(f'Unsupported Teamtype platform: {architecture}')
+    name = f'teamtype-{architecture}-unknown-linux-musl.tar.gz'
+    asset = next((item for item in release['assets'] if item['name'] == name), None)
+    if asset is None:
+        raise ValueError(f'The stable release has no {name} archive')
+    digest = asset.get('digest')
+    if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        raise ValueError(f'Missing SHA-256 digest for {name}')
+
+    url = f"{RELEASE_DOWNLOAD}/{release['tag_name']}/{name}"
+    archive_path = directory / name
+    digest_hash = hashlib.sha256()
+    with urlopen(url, timeout=25) as response, archive_path.open('wb') as output:
+        while chunk := response.read(1024 * 1024):
+            digest_hash.update(chunk)
+            output.write(chunk)
+    if digest_hash.hexdigest() != digest.removeprefix('sha256:'):
+        raise ValueError(f'SHA-256 mismatch for {name}')
+
+    candidate = directory / 'teamtype'
+    with tarfile.open(archive_path, mode='r:gz') as archive:
+        member = archive.getmember('teamtype')
+        if not member.isfile():
+            raise ValueError(f'{name} has no regular teamtype binary')
+        with archive.extractfile(member) as original, candidate.open('wb') as output:
+            shutil.copyfileobj(original, output)
+    candidate.chmod(0o755)
+    return candidate
+
+
+def open_user_file(path, uid):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    stream = os.fdopen(fd, 'rb')
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != uid:
+        stream.close()
+        raise ValueError(f'Not a regular file owned by tt: {path}')
+    return stream
+
+
+def restart_projects(systemctl, services, state_dir, uid):
+    if not services:
+        return
+    run([*systemctl, 'restart', *services], timeout=90)
+    deadline = time.monotonic() + 15
+    pending = {name: state_dir / f'{SERVICE.fullmatch(name)[1]}.log' for name in services}
+    while pending and time.monotonic() < deadline:
+        for name, log in list(pending.items()):
+            try:
+                with open_user_file(log, uid) as output:
+                    if ADDRESS.search(output.read(65536)):
+                        del pending[name]
+            except FileNotFoundError:
+                continue
+        if pending:
+            time.sleep(0.25)
+    if pending:
+        raise RuntimeError('No Teamtype share code from ' + ', '.join(pending))
+    if run([*systemctl, 'is-active', *services]).splitlines() != ['active'] * len(services):
+        raise RuntimeError('A Teamtype project did not stay active after restart')
+
+
+def install_binary(candidate, directory, user, as_user, latest):
+    state_dir = Path(user.pw_dir) / '.local/state/teamtype'
+    lock_path = state_dir / 'admin.lock'
+    run([*as_user, '/usr/bin/touch', '--', str(lock_path)])
+    with open_user_file(lock_path, user.pw_uid) as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError('Teamtype admin has another operation in progress') from exc
+
+        if binary_version(TEAMTYPE, as_user) >= latest:
+            return
+        runtime = f'/run/user/{user.pw_uid}'
+        systemctl = [*as_user, '/usr/bin/env', f'XDG_RUNTIME_DIR={runtime}',
+                     f'DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus', '/usr/bin/systemctl', '--user']
+        active = run([*systemctl, 'list-units', '--type=service', '--state=active', '--plain',
+                      '--no-legend', '--no-pager', 'teamtype-share@*.service'])
+        services = [line.split()[0] for line in active.splitlines() if line.strip()]
+        if any(SERVICE.fullmatch(name) is None for name in services):
+            raise ValueError('Unexpected Teamtype service in systemctl output')
+
+        backup = directory / 'previous-teamtype'
+        os.link(TEAMTYPE, backup)
+        os.replace(candidate, TEAMTYPE)
+        try:
+            restart_projects(systemctl, services, state_dir, user.pw_uid)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            os.replace(backup, TEAMTYPE)
+            try:
+                restart_projects(systemctl, services, state_dir, user.pw_uid)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as recovery:
+                raise RuntimeError(f'Update failed: {exc}. Previous binary restored. '
+                                   f'Project restart failed: {recovery}') from recovery
+            raise RuntimeError(f'Update rolled back: {exc}') from exc
+
+
+def main():
+    try:
+        user = pwd.getpwnam('tt')
+        as_user = ['/usr/bin/setpriv', '--reuid=tt', '--regid=tt', '--init-groups', '--reset-env', '--']
+        installed = binary_version(TEAMTYPE, as_user)
+        request = Request(LATEST_RELEASE, headers={
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'teamtype-update-check',
+        })
+        with urlopen(request, timeout=12) as response:
+            release = json.load(response)
+        latest = version_number(release['tag_name'])
+        if latest <= installed:
+            return 0
+
+        with tempfile.TemporaryDirectory(prefix='.teamtype-update.', dir=TEAMTYPE.parent) as scratch:
+            directory = Path(scratch)
+            candidate = download_binary(release, directory)
+            directory.chmod(0o711)
+            if binary_version(candidate, as_user) != latest:
+                raise ValueError('Downloaded Teamtype version differs from the release tag')
+            install_binary(candidate, directory, user, as_user, latest)
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError, tarfile.TarError) as exc:
+        print(f'Teamtype update failed: {exc}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

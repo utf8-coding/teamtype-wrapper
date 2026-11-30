@@ -1,0 +1,6 @@
+/admin_access/
+/bin/
+__pycache__/
+*.peer
+/tt-admin
+/tt-admin.pub
