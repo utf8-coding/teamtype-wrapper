@@ -1,4 +1,4 @@
-/admin_access/
+/admin_access*
 /bin/
 __pycache__/
 *.peer

@@ -40,97 +40,23 @@ curl -fsSL https://raw.githubusercontent.com/utf8-coding/teamtype-wrapper/main/d
 
 加入项目、导入已有论文、VS Code 配置和常见问题见[成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md)。
 
-## 系统结构
-
-```mermaid
-flowchart TB
-    subgraph setup["服务器初始部署"]
-        owner["服务器管理者<br/>已有 root 权限"]
-        bootstrap["deploy/bootstrap<br/>sudo bash deploy/bootstrap &lt;PUBKEY&gt;"]
-        inputs["部署输入<br/>&lt;PUBKEY&gt;（管理员 Ed25519 公钥）<br/>deploy/install-teamtype 下载官方预编译包<br/>deploy/teamtype-admin · deploy/teamtype-share@.service<br/>deploy/teamtype-update-check{,.service,.timer}<br/>templates/.teamtypeignore"]
-        owner --> bootstrap
-        inputs --> bootstrap
-    end
-
-    subgraph admin_machine["管理员电脑"]
-        administrator["Teamtype 管理员"]
-        ssh_config["~/.ssh/config<br/>别名 teamtype-admin<br/>私钥只留在管理员电脑"]
-        ssh_call["运行<br/>ssh -T teamtype-admin &lt;CMD&gt; [ARGS...]"]
-        administrator --> ssh_call
-        ssh_config --> ssh_call
-    end
-
-    subgraph linux_server["Linux 服务器"]
-        account["tt 管理账号 · SSH 22<br/>/home/tt/.ssh/authorized_keys<br/>公钥会话只运行管理脚本"]
-        admin_cli["/usr/local/bin/teamtype-admin<br/>list · create &lt;PROJECT&gt; · code &lt;PROJECT&gt; · restarttt [&lt;PROJECT&gt;]<br/>rename &lt;OLD&gt; &lt;NEW&gt; · reset-code &lt;PROJECT&gt; · delete &lt;PROJECT&gt;"]
-        ignore_template["/home/tt/teamtype_share/.templates/latex.ignore<br/>create 写入项目 .teamtypeignore<br/>匹配 LaTeX 中间文件"]
-        unit["systemd 用户服务 · teamtype-share@&lt;PROJECT&gt;.service<br/>模板 /etc/systemd/user/teamtype-share@.service<br/>以 tt 运行，启用 linger 后随服务器开机启动"]
-        server["/usr/local/bin/teamtype<br/>teamtype share --no-join-code --show-secret-address<br/>每个项目运行一个节点"]
-        output["/home/tt/.local/state/teamtype/<br/>&lt;PROJECT&gt;.log 保存共享地址<br/>admin.lock 串行执行管理命令"]
-        disk["/home/tt/teamtype_share/&lt;PROJECT&gt;/<br/>论文源码 · .teamtypeignore<br/>.teamtype/ 保存项目身份和同步状态"]
-        trash["/home/tt/teamtype_share/.trash/<br/>保存已删除项目"]
-        timer["teamtype-update-check.timer<br/>每天触发一次"]
-        update_check["/usr/local/bin/teamtype-update-check<br/>发现新版时校验并安装 GitHub 稳定版<br/>失败详情见 journalctl -u teamtype-update-check.service -p err"]
-        account --> admin_cli
-        ignore_template -->|新建时复制规则| admin_cli
-        admin_cli -->|启动、重启、停止和改名| unit --> server
-        server <-->|同步论文和保存状态| disk
-        admin_cli -->|删除项目时移动目录| trash
-        server -->|公布共享地址| output
-        output -->|管理命令读取地址| admin_cli
-        timer -->|启动自动更新服务| update_check
-        update_check -->|更新后重启运行中的项目| unit
-    end
-
-    peer_code["项目共享码文件 *.peer<br/>peer=&lt;PEER_ADDRESS&gt;"]
-
-    subgraph member["成员电脑 · Linux / macOS / Windows WSL"]
-        user["论文成员"]
-        local_project["本地项目目录 &lt;PROJECT_DIR&gt;<br/>.teamtype/config 保存共享码<br/>main.tex 等文件是本地同步副本"]
-        local_sync["在 &lt;PROJECT_DIR&gt; 运行 teamtype join<br/>保持同步进程运行"]
-        vscode["VS Code · teamtype.teamtype<br/>编辑本地同步副本"]
-        agent["Agent · 加载 teamtype-edit<br/>skill/teamtype-edit/SKILL.md<br/>按需读取 references/{admin,user,edit}.md"]
-        wrapper["scripts/teamtype_wrapper.py --root &lt;PROJECT_DIR&gt;<br/>read_file &lt;PATH&gt; · edit_file（stdin JSON）"]
-        build["LaTeX Workshop + 本地 TinyTeX<br/>.teamtypeignore 忽略生成的中间文件"]
-        user --> local_sync
-        user --> vscode
-        user --> agent --> wrapper
-        local_sync <-->|读取和更新副本| local_project
-        vscode -->|提交协作编辑| local_sync
-        vscode -->|编译和预览| build
-        wrapper -->|read_file 读取文件| local_project
-        wrapper -->|edit_file · teamtype client · JSON-RPC| local_sync
-    end
-
-    bootstrap -.->|登记管理员公钥| account
-    bootstrap -.->|安装脚本、服务模板和忽略规则| admin_cli
-    bootstrap -.->|安装并启用| timer
-    ssh_call -->|管理员 SSH 连接| account
-    admin_cli -->|create / code / reset-code 输出| peer_code
-    peer_code -->|私密交付，保存为 .teamtype/config| local_project
-    local_sync <-->|Teamtype 双向同步| server
-    agent -.->|用户授权且提供管理员连接配置时| ssh_call
-```
-
 ## 使用流程
 
 ### 管理员
 
 ```mermaid
 flowchart TB
-    admin["tt 管理员<br/>管理服务器 /home/tt/teamtype_share/&lt;PROJECT&gt;/"]
-    cli["在管理员电脑运行<br/>ssh -T teamtype-admin &lt;CMD&gt; [ARGS...]"]
-    admin --> cli
-    cli --> list["list<br/>查看项目"]
-    cli --> create["create &lt;PROJECT&gt;<br/>创建项目、开始同步并输出共享码"]
-    cli --> restart["restarttt [&lt;PROJECT&gt;]<br/>重启指定项目，省略参数则重启全部运行中项目"]
-    cli --> rename["rename &lt;OLD&gt; &lt;NEW&gt;<br/>改项目名，成员继续用原共享码和本地目录"]
-    cli --> get["code &lt;PROJECT&gt;<br/>再次查看共享码"]
-    cli --> reset["reset-code &lt;PROJECT&gt;<br/>保留论文，重建同步身份"]
-    cli --> delete["delete &lt;PROJECT&gt;<br/>停止同步，将项目移到 .trash/"]
-    create --> share["通过私密渠道交付 peer=&lt;PEER_ADDRESS&gt;"]
+    cli["管理员电脑运行<br/>ssh -T teamtype-admin &lt;CMD&gt; [ARGS...]"]
+    cli --> list["list<br/>列出项目"]
+    cli --> create["create &lt;PROJECT&gt;<br/>建项目并启动同步"]
+    cli --> get["code &lt;PROJECT&gt;<br/>查看当前共享码"]
+    cli --> restart["restarttt [&lt;PROJECT&gt;]<br/>重启单个或全部运行中项目"]
+    cli --> rename["rename &lt;OLD&gt; &lt;NEW&gt;<br/>改名，保留原共享码"]
+    cli --> reset["reset-code &lt;PROJECT&gt;<br/>保留文件，换新共享码"]
+    cli --> delete["delete &lt;PROJECT&gt;<br/>停服并移至 .trash/"]
+    create --> share["私密交付 peer=&lt;PEER_ADDRESS&gt;"]
     get --> share
-    reset --> join["把新码发给继续协作的人<br/>请他们从新的本地目录加入"]
+    reset --> join["发新码，成员从空目录重加"]
 ```
 
 完整操作见[管理员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/admin.md)。
@@ -138,14 +64,18 @@ flowchart TB
 ### 成员
 
 ```mermaid
-flowchart TB
-    code["拿到项目共享码<br/>同项目成员共用 peer=&lt;PEER_ADDRESS&gt;"]
-    install["安装 Teamtype 0.9.3<br/>用 VS Code 时安装 teamtype.teamtype 扩展"]
-    config["新建空目录 &lt;PROJECT_DIR&gt;<br/>chmod 700 .teamtype · chmod 600 .teamtype/config"]
-    join["在 &lt;PROJECT_DIR&gt; 运行 teamtype join（无参数）<br/>从 .teamtype/config 读取共享地址，保持运行"]
-    edit["用本地 VS Code 打开 &lt;PROJECT_DIR&gt;<br/>或让 Agent 调用编辑脚本"]
-    compile["用 LaTeX Workshop 和本地 TinyTeX 编译<br/>.teamtypeignore 忽略 LaTeX 中间文件"]
-    code --> install --> config --> join --> edit --> compile
+flowchart LR
+    install["安装 Teamtype 0.9.3<br/>可选：VS Code 装 teamtype 扩展"]
+    config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
+    join["运行 teamtype join<br/>无参数，常驻同步"]
+    vscode["VS Code 协同编辑"]
+    agent["Agent 调用 teamtype-edit"]
+    compile["本地 LaTeX 编译<br/>.teamtypeignore 忽略中间文件"]
+
+    install --> config --> join
+    join --> vscode
+    join --> agent
+    join --> compile
 ```
 
 完整操作与排查见[成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md)。
@@ -153,22 +83,20 @@ flowchart TB
 ### Agent 编辑
 
 ```mermaid
-flowchart TB
-    join["在 &lt;PROJECT_DIR&gt; 运行 teamtype join<br/>等论文同步完成，保持进程运行"]
-    skill["Agent 加载 teamtype-edit 技能<br/>python3 scripts/teamtype_wrapper.py --root &lt;PROJECT_DIR&gt;"]
-    read["read_file &lt;PATH&gt;<br/>读取本地副本，例如 main.tex"]
-    prepare["从刚读到的内容里选一段唯一匹配的原文<br/>准备替换后的文字"]
-    edit["edit_file（stdin JSON）<br/>传入 path / old_text / new_text"]
-    match{"原文在当前内容中唯一匹配？"}
-    rpc["脚本通过 JSON-RPC 把修改发给本机 Teamtype"]
-    sync["本机 Teamtype 应用修改并更新本地副本<br/>再通过 Teamtype 同步到服务器和其他在线成员"]
-    retry["重新读取文件，补足原文上下文后再改"]
-    check["重新读取文件，核对当前内容再决定是否重试"]
+flowchart LR
+    join["前置：&lt;PROJECT_DIR&gt;<br/>运行 teamtype join"]
+    read["read_file &lt;FILE&gt;<br/>读取本地副本"]
+    edit["edit_file（stdin JSON）<br/>path / old_text / new_text"]
+    match{"old_text 唯一匹配？"}
+    rpc["JSON-RPC → teamtype client"]
+    sync["更新副本并同步到服务器与成员"]
+    retry["补足上下文重读"]
+    check["重读核对结果"]
 
-    join --> skill --> read --> prepare --> edit --> match
+    join --> read --> edit --> match
     match -->|是| rpc --> sync
-    match -->|原文找不到或匹配多处| retry --> read
-    rpc -.->|并发修改或结果不明| check --> read
+    match -->|未找到 / 多处匹配| retry --> read
+    rpc -.->|并发冲突 / 结果不明| check --> read
 ```
 
 调用方式与错误处理见[技能入口](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/SKILL.md) · [编辑指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/edit.md)。
@@ -183,3 +111,68 @@ docs/       系统结构与角色流程图
 ```
 
 私钥、`known_hosts` 和 `*.peer` 已在 `.gitignore` 中排除。
+
+## 系统结构
+
+```mermaid
+flowchart TB
+    subgraph setup["服务器部署"]
+        owner["部署者（root）"]
+        inputs["部署输入<br/>&lt;PUBKEY&gt; · deploy/* · templates/.teamtypeignore"]
+        bootstrap["sudo bash deploy/bootstrap &lt;PUBKEY&gt;"]
+        owner --> bootstrap
+        inputs --> bootstrap
+    end
+
+    subgraph admin_machine["管理员电脑"]
+        ssh_config["~/.ssh/config<br/>别名 teamtype-admin · 管理员私钥"]
+        ssh_call["ssh -T teamtype-admin &lt;CMD&gt; [ARGS...]"]
+        ssh_config --> ssh_call
+    end
+
+    subgraph linux_server["Linux 服务器"]
+        account["tt 账号（SSH 22）<br/>authorized_keys 强制只运行管理脚本"]
+        admin_cli["/usr/local/bin/teamtype-admin<br/>list | create | code | restarttt | rename | reset-code | delete"]
+        ignore_template[".templates/latex.ignore<br/>新建时复制为 .teamtypeignore"]
+        unit["systemd 用户服务（linger 开机自启）<br/>teamtype-share@&lt;PROJECT&gt;.service"]
+        server["/usr/local/bin/teamtype share<br/>每项目一个常驻同步进程"]
+        output["~/.local/state/teamtype/{&lt;PROJECT&gt;.log,admin.lock}<br/>共享地址日志 · 管理操作锁"]
+        disk["/home/tt/teamtype_share/&lt;PROJECT&gt;/<br/>论文源码 · .teamtypeignore · .teamtype/"]
+        trash["/home/tt/teamtype_share/.trash/<br/>回收站（已删除项目）"]
+        update_check["每日自动更新 · teamtype-update-check.{timer,service}<br/>校验安装新版并重启项目，失败写 journalctl"]
+        account --> admin_cli
+        ignore_template -->|复制规则| admin_cli
+        admin_cli -->|启停 / 重启 / 改名| unit --> server
+        server <-->|读写副本与状态| disk
+        admin_cli -->|删除移入| trash
+        server -->|写入地址| output
+        output -->|读取地址| admin_cli
+        update_check -->|更新后重启| unit
+    end
+
+    peer_code["共享码 *.peer<br/>peer=&lt;PEER_ADDRESS&gt;"]
+
+    subgraph member["成员电脑（Linux / macOS / WSL）"]
+        local_project["&lt;PROJECT_DIR&gt;/<br/>论文副本 · .teamtype/config"]
+        local_sync["teamtype join<br/>常驻同步进程"]
+        vscode["VS Code + teamtype 扩展"]
+        agent["Agent（teamtype-edit 技能）<br/>按需读 references/{admin,user,edit}.md"]
+        wrapper["teamtype_wrapper.py --root &lt;PROJECT_DIR&gt;<br/>read_file &lt;FILE&gt; | edit_file"]
+        build["本地 LaTeX 编译<br/>.teamtypeignore 忽略中间文件"]
+        local_sync <-->|更新副本| local_project
+        vscode -->|协同编辑| local_sync
+        vscode -->|编译预览| build
+        agent --> wrapper
+        wrapper -->|read_file| local_project
+        wrapper -->|edit_file · JSON-RPC| local_sync
+    end
+
+    bootstrap -.->|登记公钥| account
+    bootstrap -.->|安装脚本与模板| admin_cli
+    bootstrap -.->|启用定时更新| update_check
+    ssh_call -->|SSH 登录| account
+    admin_cli -->|输出共享码| peer_code
+    peer_code -->|私密交付| local_project
+    local_sync <-->|实时同步| server
+    agent -.->|授权后管理项目| ssh_call
+```

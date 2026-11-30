@@ -1,14 +1,18 @@
 # Teamtype 成员
 
 ```mermaid
-flowchart TB
-    code["拿到项目共享码<br/>同项目成员共用 peer=&lt;PEER_ADDRESS&gt;"]
-    install["安装 Teamtype 0.9.3<br/>用 VS Code 时安装 teamtype.teamtype 扩展"]
-    config["新建空目录 &lt;PROJECT_DIR&gt;<br/>chmod 700 .teamtype · chmod 600 .teamtype/config"]
-    join["在 &lt;PROJECT_DIR&gt; 运行 teamtype join（无参数）<br/>从 .teamtype/config 读取共享地址，保持运行"]
-    edit["用本地 VS Code 打开 &lt;PROJECT_DIR&gt;<br/>或让 Agent 调用编辑脚本"]
-    compile["用 LaTeX Workshop 和本地 TinyTeX 编译<br/>.teamtypeignore 忽略 LaTeX 中间文件"]
-    code --> install --> config --> join --> edit --> compile
+flowchart LR
+    install["安装 Teamtype 0.9.3<br/>可选：VS Code 装 teamtype 扩展"]
+    config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
+    join["运行 teamtype join<br/>无参数，常驻同步"]
+    vscode["VS Code 协同编辑"]
+    agent["Agent 调用 teamtype-edit"]
+    compile["本地 LaTeX 编译<br/>.teamtypeignore 忽略中间文件"]
+
+    install --> config --> join
+    join --> vscode
+    join --> agent
+    join --> compile
 ```
 
 ## 安装 Teamtype
