@@ -2,11 +2,11 @@
 
 ```mermaid
 flowchart TB
-    join["用项目共享码在本机运行 teamtype join<br/>等论文同步完成，保持进程运行"]
-    skill["Agent 加载 teamtype-edit 技能<br/>运行技能目录里的 scripts/teamtype_wrapper.py<br/>把 --root 指向本地项目"]
-    read["read_file(path)<br/>读取本地副本，例如 main.tex"]
+    join["在 &lt;PROJECT_DIR&gt; 运行 teamtype join<br/>等论文同步完成，保持进程运行"]
+    skill["Agent 加载 teamtype-edit 技能<br/>python3 scripts/teamtype_wrapper.py --root &lt;PROJECT_DIR&gt;"]
+    read["read_file &lt;PATH&gt;<br/>读取本地副本，例如 main.tex"]
     prepare["从刚读到的内容里选一段唯一匹配的原文<br/>准备替换后的文字"]
-    edit["edit_file(path, old_text, new_text)<br/>把替换请求交给脚本"]
+    edit["edit_file（stdin JSON）<br/>传入 path / old_text / new_text"]
     match{"原文在当前内容中唯一匹配？"}
     rpc["脚本通过 JSON-RPC 把修改发给本机 Teamtype"]
     sync["本机 Teamtype 应用修改并更新本地副本<br/>再通过 Teamtype 同步到服务器和其他在线成员"]
