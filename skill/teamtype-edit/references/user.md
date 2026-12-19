@@ -53,7 +53,13 @@ teamtype join
 
 ## 编辑和编译
 
-用 VS Code 打开本地副本，再用 Teamtype 扩展编辑。需要 agent 修改时加载[编辑指南](edit.md)。本地编译可用 LaTeX Workshop 和 TinyTeX。项目的 `.teamtypeignore` 匹配 LaTeX 中间文件。把编译输出配置到根目录的 `.build/` 时，该目录中的文件也会被忽略。
+用 VS Code 打开本地副本，再用 Teamtype 扩展编辑。需要 agent 修改时加载[编辑指南](edit.md)。本地编译可用 LaTeX Workshop 和 TinyTeX。项目的 `.teamtypeignore` 默认忽略 `.vscode/`、`.latex-build/` 和 LaTeX 中间文件；`.vscode/` 里的配置是本机的，不参与同步。
+
+## 删除、改名和空目录
+
+Teamtype 只同步文件，不跟踪目录。删除或改名文件前，先关闭所有成员编辑器里打开的相关文件；否则开着该文件的 peer 会立即补回一个空文件，文件就删不掉。
+
+文件删除后，其他 peer 只会少文件，空目录还在。在项目根目录运行 `./tt-prune.sh` 列出残留空目录，`./tt-prune.sh --delete` 删除；脚本会跳过 `.git`、`.teamtype`、`.vscode` 等隐藏目录。要保留空目录，在目录里放一个 `.gitkeep` 文件。
 
 ## 常见问题
 

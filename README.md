@@ -24,7 +24,7 @@ ssh-keygen -t ed25519 -f ./tt-admin
 curl -fsSL https://github.com/utf8-coding/teamtype-wrapper/archive/refs/heads/main.tar.gz | tar xz && sudo bash teamtype-wrapper-main/deploy/bootstrap ./tt-admin.pub
 ```
 
-也可以先 `git clone https://github.com/utf8-coding/teamtype-wrapper.git`，再执行 `sudo bash teamtype-wrapper/deploy/bootstrap ./tt-admin.pub`。脚本支持 x86-64 和 ARM64 Linux，首次部署会下载并校验官方预编译包，配置 `tt` 管理账号、项目服务模板和每日自动更新。项目存放在 `/home/tt/teamtype_share/`。
+也可以先 `git clone https://github.com/utf8-coding/teamtype-wrapper.git`，再执行 `sudo bash teamtype-wrapper/deploy/bootstrap ./tt-admin.pub`。脚本支持 x86-64 和 ARM64 Linux，首次部署会下载并校验官方预编译包，配置 `tt` 管理账号、项目服务模板和每日自动更新。项目存放在 `/home/tt/teamtype_share/`，新项目模板包含忽略规则（`.vscode/`、`.latex-build/` 等）和空目录清理脚本 `tt-prune.sh`。
 
 SSH 连接配置、项目管理命令和自动更新维护见[管理员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/admin.md)。
 
@@ -105,7 +105,7 @@ flowchart LR
 
 ```
 deploy/     服务器部署、成员安装、管理 CLI 与 systemd 单元
-templates/  LaTeX 中间文件忽略规则
+templates/  忽略模板与空目录清理脚本（.teamtypeignore / tt-prune.sh）
 skill/      teamtype-edit 技能与编辑脚本
 docs/       系统结构与角色流程图
 ```
@@ -118,7 +118,7 @@ docs/       系统结构与角色流程图
 flowchart TB
     subgraph setup["服务器部署"]
         owner["部署者（root）"]
-        inputs["部署输入<br/>&lt;PUBKEY&gt; · deploy/* · templates/.teamtypeignore"]
+        inputs["部署输入<br/>&lt;PUBKEY&gt; · deploy/* · templates/*"]
         bootstrap["sudo bash deploy/bootstrap &lt;PUBKEY&gt;"]
         owner --> bootstrap
         inputs --> bootstrap
@@ -133,11 +133,11 @@ flowchart TB
     subgraph linux_server["Linux 服务器"]
         account["tt 账号（SSH 22）<br/>authorized_keys 强制只运行管理脚本"]
         admin_cli["/usr/local/bin/teamtype-admin<br/>list | create | code | restarttt | rename | reset-code | delete"]
-        ignore_template[".templates/latex.ignore<br/>新建时复制为 .teamtypeignore"]
+        ignore_template[".templates/latex.ignore · tt-prune.sh<br/>新建时复制为 .teamtypeignore · tt-prune.sh"]
         unit["systemd 用户服务（linger 开机自启）<br/>teamtype-share@&lt;PROJECT&gt;.service"]
         server["/usr/local/bin/teamtype share<br/>每项目一个常驻同步进程"]
         output["~/.local/state/teamtype/{&lt;PROJECT&gt;.log,admin.lock}<br/>共享地址日志 · 管理操作锁"]
-        disk["/home/tt/teamtype_share/&lt;PROJECT&gt;/<br/>论文源码 · .teamtypeignore · .teamtype/"]
+        disk["/home/tt/teamtype_share/&lt;PROJECT&gt;/<br/>论文源码 · .teamtypeignore · tt-prune.sh · .teamtype/"]
         trash["/home/tt/teamtype_share/.trash/<br/>回收站（已删除项目）"]
         update_check["每日自动更新 · teamtype-update-check.{timer,service}<br/>校验安装新版并重启项目，失败写 journalctl"]
         account --> admin_cli

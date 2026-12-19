@@ -4,3 +4,4 @@ __pycache__/
 *.peer
 /tt-admin
 /tt-admin.pub
+/known_hosts

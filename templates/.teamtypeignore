@@ -1,6 +1,11 @@
 /.build/
 latex.out/
 
+# Editor state and local build output
+.vscode/
+*.code-workspace
+.latex-build/
+
 # TeX engine, latexmk, SyncTeX and Rubber output
 *.aux
 *.auxlock

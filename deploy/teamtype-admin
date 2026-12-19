@@ -18,6 +18,7 @@ from pathlib import Path
 SHARE = Path.home() / 'teamtype_share'
 STATE = Path.home() / '.local/state/teamtype'
 IGNORE_TEMPLATE = SHARE / '.templates/latex.ignore'
+PRUNE_TEMPLATE = SHARE / '.templates/tt-prune.sh'
 NAME = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
 ADDRESS = re.compile(r'(?<![0-9a-f])[0-9a-f]{64}#[0-9a-f]{64}(?![0-9a-f])')
 
@@ -88,10 +89,14 @@ def create(name):
     path = SHARE / name
     if not os.path.lexists(path):
         ignore_rules = IGNORE_TEMPLATE.read_bytes()
+        prune_script = PRUNE_TEMPLATE.read_bytes()
         with tempfile.TemporaryDirectory(prefix='.create-', dir=SHARE) as staging:
             draft = Path(staging) / name
             draft.mkdir(mode=0o700)
             (draft / '.teamtypeignore').write_bytes(ignore_rules)
+            prune = draft / 'tt-prune.sh'
+            prune.write_bytes(prune_script)
+            prune.chmod(0o755)
             draft.rename(path)
     project(name)
     unit('enable', name, '--now')

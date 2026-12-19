@@ -6,7 +6,7 @@
 
 - 本地项目目录已经运行 `teamtype join`，且同步进程仍在运行（目录里存在 `.teamtype/socket`）。
 - 编辑需要 Teamtype 0.9.3。脚本可以从 `PATH` 查找 Teamtype，也可用 `--teamtype /path/to/teamtype` 指定可执行文件。
-- 只支持修改已有普通文本文件（UTF-8 编码、LF 换行、不超过 2 MiB），不能读写 `.git`、`.teamtype`、`.ethersync` 内部文件。需要新建/删除文件或改二进制文件时，先告知用户。
+- 只支持修改已有普通文本文件（UTF-8 编码、LF 换行、不超过 2 MiB），不能读写 `.git`、`.teamtype`、`.ethersync` 内部文件。需要新建/删除文件或改二进制文件时，先告知用户。删除或改名文件前，让所有 peer 关闭该文件；残留空目录用项目根目录的 `./tt-prune.sh --delete` 清理。
 - 缺少前置条件时，指出缺少的文件、进程或版本。需要先加入项目时，读[成员指南](user.md)。
 
 ## 读文件

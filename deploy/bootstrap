@@ -46,6 +46,7 @@ runuser -u tt -- /bin/bash -c '
     cat > "$draft"
     mv -T -- "$draft" "$template_dir/latex.ignore"
 ' bash "$tt_home" < "$source_dir/../templates/.teamtypeignore"
+install -o tt -g tt -m 0755 "$source_dir/../templates/tt-prune.sh" "$tt_home/teamtype_share/.templates/tt-prune.sh"
 install -m 0755 "$source_dir/teamtype-admin" /usr/local/bin/teamtype-admin
 if [[ ! -e /usr/local/bin/restarttt && ! -L /usr/local/bin/restarttt ]]; then
     ln -s -- teamtype-admin /usr/local/bin/restarttt

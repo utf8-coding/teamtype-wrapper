@@ -45,12 +45,20 @@ ssh -T teamtype-admin list
 | 命令示例 | 结果 |
 | --- | --- |
 | `list` | 列出 `/home/tt/teamtype_share/` 下符合命名规则的项目目录。 |
-| `create thesis` | 创建项目，写入 `.teamtypeignore`，启动同步并输出 `peer=...`。对已有项目执行会启动服务并输出当前码，沿用已有规则。 |
+| `create thesis` | 创建项目，写入 `.teamtypeignore` 与 `tt-prune.sh`，启动同步并输出 `peer=...`。对已有项目执行会启动服务并输出当前码，沿用已有规则。 |
 | `restarttt thesis` | 重启 `thesis` 的同步服务，沿用共享码。省略项目名时，重启所有正在运行的项目。 |
 | `code thesis` | 导出正在运行的项目的当前码，可重复导出。 |
 | `rename old-name new-name` | 移动项目目录并切换同步服务。新名字已占用时命令会拒绝。正在同步的项目会短暂中断，成员沿用共享码和本地目录。 |
 | `reset-code thesis` | 保留项目文件，生成新的同步身份和共享码。继续协作的成员用新码从空目录加入。 |
 | `delete thesis` | 停止同步并把项目移到服务器的 `/home/tt/teamtype_share/.trash/`。 |
+
+新建项目的 `.teamtypeignore` 默认忽略 `.vscode/`、`.latex-build/`、LaTeX 中间文件等本机配置和构建产物。VS Code 的 `.vscode/` 配置按成员本机维护，不参与同步。
+
+### 清理残留空目录
+
+Teamtype 只同步文件，不删除目录。删文件或改目录名后，残留的空目录可在项目根目录运行 `./tt-prune.sh` 列出，加 `--delete` 删除。脚本会跳过隐藏目录（`.git`、`.teamtype`、`.vscode` 等）。要保留空目录，在目录里放一个 `.gitkeep` 文件。
+
+删除或改名文件前，先让所有成员的编辑器关闭该文件；只要有一个 peer 还开着它，删除后会被立即补回一个空文件。
 
 ### 保存新项目的共享码
 
@@ -72,7 +80,7 @@ fi
 
 服务器需要 Linux、systemd（含用户级 D-Bus 会话）、root 权限、OpenSSH（含 `ssh-keygen`）、Python 3、`curl`、`tar`、`sha256sum` 和 util-linux。
 
-先在管理员电脑生成 Ed25519 密钥对（`ssh-keygen -t ed25519 -f ./tt-admin`），只把公钥 `tt-admin.pub` 传到服务器。在服务器准备好本仓库的 `deploy/` 和 `templates/` 后运行 `sudo bash deploy/bootstrap ./tt-admin.pub`（也可按仓库 README 的单行下载并执行）。脚本会在首次部署时下载并校验官方预编译包，配置 `tt`、`/usr/local/bin/teamtype-admin`、systemd 用户服务模板和每日自动更新。项目放在 `/home/tt/teamtype_share/`，新项目用这里的 `.templates/latex.ignore` 生成各自的 `.teamtypeignore`。
+先在管理员电脑生成 Ed25519 密钥对（`ssh-keygen -t ed25519 -f ./tt-admin`），只把公钥 `tt-admin.pub` 传到服务器。在服务器准备好本仓库的 `deploy/` 和 `templates/` 后运行 `sudo bash deploy/bootstrap ./tt-admin.pub`（也可按仓库 README 的单行下载并执行）。脚本会在首次部署时下载并校验官方预编译包，配置 `tt`、`/usr/local/bin/teamtype-admin`、systemd 用户服务模板和每日自动更新。项目放在 `/home/tt/teamtype_share/`，新项目用这里的 `.templates/latex.ignore` 生成 `.teamtypeignore`，并复制 `.templates/tt-prune.sh`。
 
 `teamtype-update-check.timer` 每天检查并安装 GitHub 最新稳定版，更新后重启运行中的项目，重启失败会恢复旧程序。更新失败时查看日志：
 
