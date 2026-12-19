@@ -38,6 +38,14 @@ curl -fsSL https://raw.githubusercontent.com/utf8-coding/teamtype-wrapper/main/d
 
 脚本会校验官方 Teamtype `0.9.3` 预编译包，默认安装到 `/usr/local/bin/teamtype`，支持 x86-64 和 ARM64 的 Linux 与 macOS。安装后运行 `teamtype --version` 核对版本。
 
+在 VS Code 里协同编辑还需要安装 Teamtype 扩展 `teamtype.teamtype`。在运行 `teamtype join` 的同一环境（本机、WSL 或 VS Code Remote 的远端）的扩展面板里搜索 Teamtype 安装，或在对应环境执行：
+
+```sh
+code --install-extension teamtype.teamtype
+```
+
+装好后执行 `Developer: Reload Window`。扩展只负责启动 `teamtype client` 连接本地 daemon，后台仍需运行 `teamtype join`。如果 VS Code 报 `spawn teamtype ENOENT`，按[成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md)配置 `teamtype.configs` 中的绝对路径。
+
 加入项目、导入已有论文、VS Code 配置和常见问题见[成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md)。
 
 ## 使用流程
@@ -65,7 +73,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.9.3<br/>可选：VS Code 装 teamtype 扩展"]
+    install["安装 Teamtype 0.9.3<br/>VS Code 另装 teamtype 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]
