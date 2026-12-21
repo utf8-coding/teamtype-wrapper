@@ -1,0 +1,20 @@
+[Unit]
+Description=Stop Teamtype processes when memory pressure threatens the host
+DefaultDependencies=no
+After=local-fs.target
+Before=user@.service
+Wants=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/teamtype-memory-guard
+EnvironmentFile=-/etc/default/teamtype-memory-guard
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=2
+TimeoutStopSec=5
+NoNewPrivileges=true
+OOMScoreAdjust=-1000
+
+[Install]
+WantedBy=sysinit.target

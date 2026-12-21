@@ -55,6 +55,8 @@ elif [[ $(readlink /usr/local/bin/restarttt) != teamtype-admin ]]; then
     exit 1
 fi
 install -m 0644 "$source_dir/teamtype-share@.service" /etc/systemd/user/teamtype-share@.service
+install -m 0755 "$source_dir/teamtype-memory-guard" /usr/local/bin/teamtype-memory-guard
+install -m 0644 "$source_dir/teamtype-memory-guard.service" /etc/systemd/system/
 install -m 0755 "$source_dir/teamtype-update-check" /usr/local/bin/teamtype-update-check
 install -m 0644 "$source_dir/teamtype-update-check.service" "$source_dir/teamtype-update-check.timer" /etc/systemd/system/
 
@@ -77,4 +79,5 @@ loginctl enable-linger tt
 systemctl start "user@$tt_uid.service"
 runuser -u tt -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="/run/user/$tt_uid" systemctl --user daemon-reload
 systemctl daemon-reload
+systemctl enable --now teamtype-memory-guard.service
 systemctl enable --now teamtype-update-check.timer

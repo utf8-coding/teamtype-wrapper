@@ -6,6 +6,7 @@ ConditionUser=tt
 Type=exec
 WorkingDirectory=%h/teamtype_share/%i
 ExecStartPre=/usr/bin/mkdir -p -m 0700 .teamtype
+ExecStartPre=/usr/bin/rm -f .teamtype/socket
 ExecStart=/usr/local/bin/teamtype share --no-join-code --show-secret-address
 StandardOutput=truncate:%h/.local/state/teamtype/%i.log
 StandardError=journal
