@@ -18,6 +18,10 @@ TRIGGER_PSI_PERCENT = float(os.environ.get('TEAMTYPE_GUARD_TRIGGER_PSI', '25'))
 MAX_PROCESS_MB = int(os.environ.get('TEAMTYPE_GUARD_MAX_PROCESS_MB', '800'))
 SUSTAIN_SECONDS = int(os.environ.get('TEAMTYPE_GUARD_SUSTAIN_SECONDS', '2'))
 COOLDOWN_SECONDS = int(os.environ.get('TEAMTYPE_GUARD_COOLDOWN_SECONDS', '5'))
+RESTART_DELAY_SECONDS = float(os.environ.get('TEAMTYPE_GUARD_RESTART_DELAY_SECONDS', '30'))
+RESTART_SETTLE_SECONDS = float(os.environ.get('TEAMTYPE_GUARD_RESTART_SETTLE_SECONDS', '20'))
+MAX_RESTART_ATTEMPTS = int(os.environ.get('TEAMTYPE_GUARD_MAX_RESTART_ATTEMPTS', '3'))
+RESUME_AVAILABLE_MB = int(os.environ.get('TEAMTYPE_GUARD_RESUME_MB', '900'))
 PROJECT_NAME = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
 STATE_DIR = Path('/run/teamtype-memory-guard')
 
@@ -208,9 +212,10 @@ def stop_process_group(tt, share_root, tt_uid, process):
     unit = service_for_process(process, share_root, tt_uid)
     if unit is not None:
         stop_service(tt, unit, pids)
-    else:
-        log(f'killing teamtype pid {process["pid"]} ({process["cmdline"]})')
-        terminate_pids(pids)
+        return unit
+    log(f'killing teamtype pid {process["pid"]} ({process["cmdline"]})')
+    terminate_pids(pids)
+    return None
 
 
 def memory_trigger(available_mb, psi_percent, max_rss_mb, blocked):
@@ -251,7 +256,7 @@ def sample(previous_psi, previous_time):
     }
 
 
-def relieve(tt, sample_now):
+def relieve(tt, sample_now, stopped):
     share_root = Path(tt.pw_dir) / 'teamtype_share'
     tt_uid = tt.pw_uid
     victims = sorted(sample_now['processes'], key=lambda item: item['rss_kb'], reverse=True)
@@ -262,7 +267,9 @@ def relieve(tt, sample_now):
     for victim in victims:
         if not pid_alive(victim['pid']):
             continue
-        stop_process_group(tt, share_root, tt_uid, victim)
+        unit = stop_process_group(tt, share_root, tt_uid, victim)
+        if unit is not None and unit not in stopped:
+            stopped.append(unit)
         time.sleep(0.5)
         current = sample(sample_now['psi_total'], sample_now['time'])
         sample_now = current
@@ -294,6 +301,25 @@ def check():
               f'cwd={process["cwd"]} cmd={process["cmdline"]}')
 
 
+def restart_delay(failures):
+    return min(RESTART_DELAY_SECONDS * (2 ** failures), 600.0)
+
+
+def service_running(tt, unit):
+    share_root = Path(tt.pw_dir) / 'teamtype_share'
+    return any(service_for_process(process, share_root, tt.pw_uid) == unit
+               for process in teamtype_processes())
+
+
+def can_restart(result):
+    if result['reasons'] or result['blocked']:
+        return False
+    if result['available_mb'] < RESUME_AVAILABLE_MB:
+        return False
+    psi = result['psi_percent']
+    return psi is None or psi < TRIGGER_PSI_PERCENT
+
+
 def run():
     try:
         tt = tt_identity()
@@ -303,22 +329,56 @@ def run():
     log(
         f'starting: poll={POLL_SECONDS}s trigger_mb={TRIGGER_AVAILABLE_MB} '
         f'trigger_psi={TRIGGER_PSI_PERCENT}% max_process_mb={MAX_PROCESS_MB} '
-        f'sustain={SUSTAIN_SECONDS}s cooldown={COOLDOWN_SECONDS}s'
+        f'sustain={SUSTAIN_SECONDS}s cooldown={COOLDOWN_SECONDS}s '
+        f'restart_delay={RESTART_DELAY_SECONDS}s restart_settle={RESTART_SETTLE_SECONDS}s '
+        f'max_restart_attempts={MAX_RESTART_ATTEMPTS} resume_mb={RESUME_AVAILABLE_MB}'
     )
     previous_psi = None
     previous_time = 0.0
     bad_since = None
     last_no_proc_warning = 0.0
+    pending = {}
+    auto_started = {}
     while True:
         result = sample(previous_psi, previous_time)
         previous_psi = result['psi_total']
         previous_time = result['time']
+        now = result['time']
+
+        if not result['reasons'] and auto_started:
+            for unit, info in list(auto_started.items()):
+                if now - info['started_at'] >= RESTART_SETTLE_SECONDS:
+                    auto_started.pop(unit, None)
+                    if service_running(tt, unit):
+                        log(f'{unit} stayed up for {RESTART_SETTLE_SECONDS:g}s after auto-restart')
+                    else:
+                        failures = info['failures'] + 1
+                        if failures >= MAX_RESTART_ATTEMPTS:
+                            log(f'not restarting {unit}: {MAX_RESTART_ATTEMPTS} restart attempts failed')
+                        else:
+                            delay = restart_delay(failures)
+                            pending[unit] = {'failures': failures, 'ready_at': now + delay}
+                            log(f'{unit} did not stay up; scheduled restart in {delay:g}s (failures={failures})')
+
         if result['reasons']:
             if bad_since is None:
-                bad_since = time.monotonic()
-            if time.monotonic() - bad_since >= SUSTAIN_SECONDS:
+                bad_since = now
+            if now - bad_since >= SUSTAIN_SECONDS:
                 if result['processes']:
-                    relieve(tt, result)
+                    stopped = []
+                    relieve(tt, result, stopped)
+                    for unit in stopped:
+                        if unit in auto_started:
+                            failures = auto_started.pop(unit)['failures'] + 1
+                        else:
+                            failures = 0
+                        if failures >= MAX_RESTART_ATTEMPTS:
+                            pending.pop(unit, None)
+                            log(f'not restarting {unit}: {MAX_RESTART_ATTEMPTS} restart attempts failed')
+                        else:
+                            delay = restart_delay(failures)
+                            pending[unit] = {'failures': failures, 'ready_at': time.monotonic() + delay}
+                            log(f'scheduled restart of {unit} in {delay:g}s (failures={failures})')
                     bad_since = None
                     time.sleep(COOLDOWN_SECONDS)
                 else:
@@ -327,6 +387,24 @@ def run():
                         last_no_proc_warning = time.monotonic()
         else:
             bad_since = None
+            if pending and not auto_started and can_restart(result):
+                ready = [(info['ready_at'], unit, info) for unit, info in pending.items()
+                         if info['ready_at'] <= now]
+                if ready:
+                    _, unit, info = min(ready)
+                    pending.pop(unit)
+                    failures = info['failures']
+                    log(f'auto-restarting {unit} (attempt {failures + 1}/{MAX_RESTART_ATTEMPTS})')
+                    if user_systemctl(tt, 'start', unit, timeout=5):
+                        auto_started[unit] = {'failures': failures, 'started_at': time.monotonic()}
+                    else:
+                        failures += 1
+                        if failures >= MAX_RESTART_ATTEMPTS:
+                            log(f'not restarting {unit}: {MAX_RESTART_ATTEMPTS} restart attempts failed')
+                        else:
+                            delay = restart_delay(failures)
+                            pending[unit] = {'failures': failures, 'ready_at': time.monotonic() + delay}
+                            log(f'scheduled restart of {unit} in {delay:g}s (failures={failures})')
         time.sleep(POLL_SECONDS)
 
 

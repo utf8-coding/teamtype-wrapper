@@ -88,7 +88,7 @@ fi
 sudo journalctl -u teamtype-update-check.service -p err
 ```
 
-`teamtype-memory-guard.service` 持续检查内存。可用内存低于 600 MiB、内存压力 PSI 超过 25%、任意 `teamtype` 进程 RSS 达到 800 MiB，或 `kcompactd` 阻塞时，脚本按 RSS 从大到小停止 Teamtype 服务并清理残留进程，避免内存耗尽导致机器卡死。阈值可以用 `/etc/default/teamtype-memory-guard` 中的 `TEAMTYPE_GUARD_TRIGGER_MB`、`TEAMTYPE_GUARD_TRIGGER_PSI`、`TEAMTYPE_GUARD_MAX_PROCESS_MB` 等环境变量覆盖，查看动作日志：
+`teamtype-memory-guard.service` 持续检查内存。可用内存低于 600 MiB、内存压力 PSI 超过 25%、任意 `teamtype` 进程 RSS 达到 800 MiB，或 `kcompactd` 阻塞时，脚本按 RSS 从大到小停止 Teamtype 服务并清理残留进程，避免内存耗尽导致机器卡死。停止后内存恢复并满足重启条件时，脚本会按 30 秒初始间隔逐个尝试重启被停掉的服务；重启后 20 秒内再次触发则退避为 60 秒、120 秒，连续 3 次失败后放弃自动重启。阈值可以用 `/etc/default/teamtype-memory-guard` 中的 `TEAMTYPE_GUARD_TRIGGER_MB`、`TEAMTYPE_GUARD_TRIGGER_PSI`、`TEAMTYPE_GUARD_MAX_PROCESS_MB`、`TEAMTYPE_GUARD_RESTART_DELAY_SECONDS`、`TEAMTYPE_GUARD_MAX_RESTART_ATTEMPTS`、`TEAMTYPE_GUARD_RESUME_MB` 等环境变量覆盖，查看动作日志：
 
 ```sh
 sudo journalctl -u teamtype-memory-guard
