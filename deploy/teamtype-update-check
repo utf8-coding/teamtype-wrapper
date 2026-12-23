@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install newer stable Teamtype releases and report failures to stderr."""
+"""Follow the fork's Linux releases, excluding Windows canaries."""
 
 import fcntl
 import hashlib
@@ -20,9 +20,9 @@ from urllib.request import Request, urlopen
 
 
 TEAMTYPE = Path('/usr/local/bin/teamtype')
-LATEST_RELEASE = 'https://api.github.com/repos/teamtype/teamtype/releases/latest'
-RELEASE_DOWNLOAD = 'https://github.com/teamtype/teamtype/releases/download'
-VERSION = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)')
+RELEASES = 'https://api.github.com/repos/utf8-coding/teamtype/releases?per_page=100'
+RELEASE_DOWNLOAD = 'https://github.com/utf8-coding/teamtype/releases/download'
+VERSION = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)(_beta)?')
 SERVICE = re.compile(r'teamtype-share@([a-z][a-z0-9-]{0,31})\.service')
 ADDRESS = re.compile(rb'[0-9a-f]{64}#[0-9a-f]{64}')
 
@@ -30,8 +30,14 @@ ADDRESS = re.compile(rb'[0-9a-f]{64}#[0-9a-f]{64}')
 def version_number(version):
     match = VERSION.fullmatch(version)
     if match is None:
-        raise ValueError(f'Expected a stable Teamtype version, got {version!r}')
-    return tuple(int(part) for part in match.groups())
+        raise ValueError(f'Unexpected Teamtype version {version!r}')
+    return (*map(int, match.groups()[:3]), match[4] is None)
+
+
+def latest_linux(releases):
+    candidates = [item for item in releases if not item['draft'] and VERSION.fullmatch(item['tag_name'])
+                  and (not item['prerelease'] or item['tag_name'].endswith('_beta'))]
+    return max(candidates, key=lambda item: version_number(item['tag_name']), default=None)
 
 
 def run(command, timeout=5):
@@ -56,7 +62,7 @@ def download_binary(release, directory):
     name = f'teamtype-{architecture}-unknown-linux-musl.tar.gz'
     asset = next((item for item in release['assets'] if item['name'] == name), None)
     if asset is None:
-        raise ValueError(f'The stable release has no {name} archive')
+        raise ValueError(f'The Linux release has no {name} archive')
     digest = asset.get('digest')
     if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
         raise ValueError(f'Missing SHA-256 digest for {name}')
@@ -93,25 +99,22 @@ def open_user_file(path, uid):
 
 
 def restart_projects(systemctl, services, state_dir, uid):
-    if not services:
-        return
-    run([*systemctl, 'restart', *services], timeout=90)
-    deadline = time.monotonic() + 15
-    pending = {name: state_dir / f'{SERVICE.fullmatch(name)[1]}.log' for name in services}
-    while pending and time.monotonic() < deadline:
-        for name, log in list(pending.items()):
+    for name in services:
+        run([*systemctl, 'restart', name], timeout=90)
+        deadline = time.monotonic() + 45
+        log = state_dir / f'{SERVICE.fullmatch(name)[1]}.log'
+        while time.monotonic() < deadline:
             try:
                 with open_user_file(log, uid) as output:
                     if ADDRESS.search(output.read(65536)):
-                        del pending[name]
+                        break
             except FileNotFoundError:
-                continue
-        if pending:
+                pass
             time.sleep(0.25)
-    if pending:
-        raise RuntimeError('No Teamtype share code from ' + ', '.join(pending))
-    if run([*systemctl, 'is-active', *services]).splitlines() != ['active'] * len(services):
-        raise RuntimeError('A Teamtype project did not stay active after restart')
+        else:
+            raise RuntimeError('No Teamtype share code from ' + name)
+        if run([*systemctl, 'is-active', name]).strip() != 'active':
+            raise RuntimeError(name + ' did not stay active after restart')
 
 
 def install_binary(candidate, directory, user, as_user, latest):
@@ -134,6 +137,10 @@ def install_binary(candidate, directory, user, as_user, latest):
         services = [line.split()[0] for line in active.splitlines() if line.strip()]
         if any(SERVICE.fullmatch(name) is None for name in services):
             raise ValueError('Unexpected Teamtype service in systemctl output')
+        # A project with an independent share binary does not use this update.
+        # Restart it only when that binary changes.
+        services = [name for name in services if f'path={TEAMTYPE} ' in run(
+            [*systemctl, 'show', '--property=ExecStart', '--value', name])]
 
         backup = directory / 'previous-teamtype'
         os.link(TEAMTYPE, backup)
@@ -155,12 +162,14 @@ def main():
         user = pwd.getpwnam('tt')
         as_user = ['/usr/bin/setpriv', '--reuid=tt', '--regid=tt', '--init-groups', '--reset-env', '--']
         installed = binary_version(TEAMTYPE, as_user)
-        request = Request(LATEST_RELEASE, headers={
+        request = Request(RELEASES, headers={
             'Accept': 'application/vnd.github+json',
             'User-Agent': 'teamtype-update-check',
         })
         with urlopen(request, timeout=12) as response:
-            release = json.load(response)
+            release = latest_linux(json.load(response))
+        if release is None:
+            return 0
         latest = version_number(release['tag_name'])
         if latest <= installed:
             return 0

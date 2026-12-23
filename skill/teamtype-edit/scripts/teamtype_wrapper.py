@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import selectors
 import stat
 import subprocess
@@ -168,6 +169,8 @@ class Editor:
             if message.get("id") == request_id:
                 if "error" in message:
                     raise TeamtypeError("rpc_error", str(message["error"].get("message", "Request rejected")))
+                if method == "replaceOnce" and message.get("result") in ("already_applied", "unchanged"):
+                    return message["result"]
                 if message.get("result") != "success":
                     raise TeamtypeError("protocol_error", "Unexpected Teamtype request result.")
                 return
@@ -178,9 +181,22 @@ class Editor:
         # v0.9.3 sends the open/edit notifications before handling the next request.
         self.request("cursor", ranges=[])
 
-    def replace(self, old_text, new_text):
+    def replace(self, old_text, new_text, operation_id=None):
         if not _lf_text(self.content):
             raise TeamtypeError("unsupported_text", "Editing requires LF line endings and UTF-8 text.")
+        if operation_id is not None:
+            # The actor checks the durable receipt before searching for old_text.
+            # A retry may arrive after other editors have changed the anchor.
+            try:
+                result = self.request("replaceOnce", operationId=operation_id,
+                                      old_text=old_text, new_text=new_text)
+            except (TeamtypeError, OSError, ValueError) as exc:
+                if isinstance(exc, TeamtypeError) and exc.code == "rpc_error":
+                    if str(exc) in {"text_not_found", "ambiguous_match", "unsupported_text"}:
+                        raise TeamtypeError(str(exc), str(exc)) from exc
+                    raise
+                raise TeamtypeError("result_unknown", "Retry the same operation_id on the same daemon.") from exc
+            return result or "applied"
         start = self.content.find(old_text)
         if start == -1:
             raise TeamtypeError("text_not_found", "The current document does not contain old_text.")
@@ -209,10 +225,13 @@ class Editor:
         return "applied" if self.content == expected else "applied_with_concurrent_changes"
 
 
-def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8):
+def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8, operation_id=None):
     """Replace exactly one match using the running local Teamtype daemon."""
     if not isinstance(old_text, str) or not isinstance(new_text, str) or not old_text:
         raise TeamtypeError("invalid_text", "Provide nonempty old_text and a string new_text.")
+    if operation_id is not None and (not isinstance(operation_id, str)
+                                     or not 1 <= len(operation_id.encode()) <= 128):
+        raise TeamtypeError("invalid_operation_id", "Use a stable operation_id of 1 to 128 bytes.")
     for text in (old_text, new_text):
         if not _lf_text(text) or len(text.encode("utf-8")) > MAX_TEXT:
             raise TeamtypeError("unsupported_text", "Use UTF-8 text with LF line endings and at most 2 MiB.")
@@ -226,8 +245,8 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8):
     teamtype = teamtype or _teamtype_binary()
     version = subprocess.run([teamtype, "--version"], cwd=workspace, check=True,
                              capture_output=True, text=True, timeout=timeout)
-    if version.stdout.split()[:2] != ["teamtype", "0.9.3"]:
-        raise TeamtypeError("unsupported_version", "The wrapper uses the Teamtype 0.9.3 editor protocol.")
+    if not re.match(r"^teamtype (?:0\.9\.3|0\.1\.\d+(?:_beta)?)(?:\s|$)", version.stdout):
+        raise TeamtypeError("unsupported_version", "Expected Teamtype 0.9.3 or the 0.1 Linux fork.")
     with subprocess.Popen([teamtype, "client"], cwd=workspace, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         os.set_blocking(process.stdin.fileno(), False)
@@ -236,10 +255,13 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8):
             editor = Editor(process, reader, uri, content, timeout)
             opened = False
             try:
-                editor.request("open", content=content)
-                opened = True
-                editor.barrier()
-                result = editor.replace(old_text, new_text)
+                # replaceOnce checks the receipt before opening any buffer. In
+                # particular, a replay must never flush stale text on close.
+                if operation_id is None:
+                    editor.request("open", content=content)
+                    opened = True
+                    editor.barrier()
+                result = editor.replace(old_text, new_text, operation_id)
             except (OSError, ValueError) as exc:
                 raise TeamtypeError("protocol_error", str(exc)) from exc
             finally:
@@ -265,7 +287,8 @@ def main():
         supplied = {"path": args.path} if args.path is not None else json.load(sys.stdin)
         if args.operation == "read_file" and isinstance(supplied, dict) and supplied.keys() == {"path"}:
             result = {"path": supplied["path"], "content": read_file(**supplied, root=args.root)}
-        elif args.operation == "edit_file" and isinstance(supplied, dict) and supplied.keys() == {"path", "old_text", "new_text"}:
+        elif args.operation == "edit_file" and isinstance(supplied, dict) and supplied.keys() in (
+                {"path", "old_text", "new_text"}, {"path", "old_text", "new_text", "operation_id"}):
             result = edit_file(**supplied, root=args.root, teamtype=args.teamtype)
         else:
             raise TeamtypeError("invalid_arguments", "Provide the operation's JSON object on stdin.")

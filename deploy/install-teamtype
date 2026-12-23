@@ -6,21 +6,17 @@ if (( $# > 1 )); then
     exit 2
 fi
 
-version=0.9.3
+version=0.1.2_beta
 bin_dir=${1:-/usr/local/bin}
 platform="$(uname -s):$(uname -m)"
 case "$platform" in
     Linux:x86_64)
         asset=x86_64-unknown-linux-musl
-        digest=e458696903536ba59f2ee4d0bcac9e09b8f695426e038b426dc61875c697ff44
+        digest=79860cf5a375e85c5dff777ef67ae6b3671b0c56647671884bf397ac6fbaf0a8
         ;;
     Linux:aarch64)
         asset=aarch64-unknown-linux-musl
-        digest=f3ef5ecc2a0aa92b094e8ee13ff8cd3134ef7601fef728ad998d5201015466f2
-        ;;
-    Darwin:arm64|Darwin:x86_64)
-        asset=universal-apple-darwin
-        digest=e044ea41d62aa2a63a7d0ae4b33b271e0b2ed07e0d659882a0a704ee9b2ef2ce
+        digest=c08c0532d95f9c1976d93cb5c6f13b83f633fc36efab40cf0ea0b348dfb72dca
         ;;
     *)
         printf 'No Teamtype release package for %s.\n' "$platform" >&2
@@ -44,7 +40,7 @@ scratch=$(mktemp -d "$bin_dir/.teamtype-install.XXXXXXXX")
 trap 'rm -f -- "$scratch/archive.tar.gz" "$scratch/teamtype"; rmdir -- "$scratch"' EXIT
 
 curl -fsSL --connect-timeout 10 --max-time 120 \
-    "https://github.com/teamtype/teamtype/releases/download/v$version/teamtype-$asset.tar.gz" \
+    "https://github.com/utf8-coding/teamtype/releases/download/v$version/teamtype-$asset.tar.gz" \
     -o "$scratch/archive.tar.gz"
 (cd -- "$scratch" && printf '%s  archive.tar.gz\n' "$digest" | "${checksum[@]}" -c)
 tar -xOzf "$scratch/archive.tar.gz" teamtype > "$scratch/teamtype"

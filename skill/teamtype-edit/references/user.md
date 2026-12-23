@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.9.3<br/>VS Code 另装 teamtype 扩展"]
+    install["安装 Teamtype 0.1.2_beta<br/>沿用现有 VS Code 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]
@@ -17,23 +17,15 @@ flowchart LR
 
 ## 安装 Teamtype
 
-拿到本项目的 `deploy/` 时，可以从项目目录运行 `sudo bash deploy/install-teamtype`，把校验过的官方 Teamtype `0.9.3` 预编译包安装到 `/usr/local/bin/teamtype`。单独使用本技能时，可以从下表选择安装渠道。
+从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/teamtype` 安装到 `/usr/local/bin/teamtype`。
 
-| 安装渠道 | 命令或安装包 |
-| --- | --- |
-| Cargo，固定为项目使用的版本 | `cargo install --locked --version 0.9.3 teamtype` |
-| Arch Linux | `sudo pacman -S teamtype` |
-| Homebrew | `brew install teamtype` |
-| Nix 临时环境 | `nix shell nixpkgs#teamtype` |
-| GitHub | 选择对应系统和架构的预编译包，解包后把 `teamtype` 放到 `PATH` 中。 |
-
-包管理器的版本随软件源更新，用 `teamtype --version` 核对版本。Ubuntu 和 Debian 的用户可用 GitHub 二进制包或固定版本的 Cargo 命令。Windows 用户在 WSL 内安装 Linux 版，把本地同步目录放在 WSL 的 Linux 主目录下。若使用 VS Code，在运行 `teamtype join` 的同一环境里安装 `teamtype.teamtype` 扩展：
+用 `teamtype --version` 核对版本。Windows 用户在 WSL 内安装 Linux 版，把本地同步目录放在 WSL 的 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
 
 ```sh
 code --install-extension teamtype.teamtype
 ```
 
-装好后执行 `Developer: Reload Window`，并确保扩展进程的 `PATH` 能找到 `teamtype`。扩展只负责启动 `teamtype client` 连接本地 daemon，后台仍需运行 `teamtype join`。[官方安装说明](https://github.com/teamtype/teamtype/blob/v0.9.3/README.md#-installation) · [0.9.3 二进制包](https://github.com/teamtype/teamtype/releases/tag/v0.9.3)
+装好后执行 `Developer: Reload Window`，并确保扩展进程的 `PATH` 能找到 `teamtype`。扩展只负责启动 `teamtype client` 连接本地 daemon，后台仍需运行 `teamtype join`。
 
 ## 加入项目
 

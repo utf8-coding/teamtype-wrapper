@@ -80,9 +80,9 @@ fi
 
 服务器需要 Linux、systemd（含用户级 D-Bus 会话）、root 权限、OpenSSH（含 `ssh-keygen`）、Python 3、`curl`、`tar`、`sha256sum` 和 util-linux。
 
-先在管理员电脑生成 Ed25519 密钥对（`ssh-keygen -t ed25519 -f ./tt-admin`），只把公钥 `tt-admin.pub` 传到服务器。在服务器准备好本仓库的 `deploy/` 和 `templates/` 后运行 `sudo bash deploy/bootstrap ./tt-admin.pub`（也可按仓库 README 的单行下载并执行）。脚本会在首次部署时下载并校验官方预编译包，配置 `tt`、`/usr/local/bin/teamtype-admin`、systemd 用户服务模板和每日自动更新。项目放在 `/home/tt/teamtype_share/`，新项目用这里的 `.templates/latex.ignore` 生成 `.teamtypeignore`，并复制 `.templates/tt-prune.sh`。
+先在管理员电脑生成 Ed25519 密钥对（`ssh-keygen -t ed25519 -f ./tt-admin`），只把公钥 `tt-admin.pub` 传到服务器。在服务器准备好本仓库的 `deploy/` 和 `templates/` 后运行 `sudo bash deploy/bootstrap ./tt-admin.pub`（也可按仓库 README 的单行下载并执行）。脚本会在首次部署时下载并校验 `utf8-coding/teamtype` 的 Linux 预编译包，配置 `tt`、`/usr/local/bin/teamtype-admin`、systemd 用户服务模板和每日自动更新。项目放在 `/home/tt/teamtype_share/`，新项目用这里的 `.templates/latex.ignore` 生成 `.teamtypeignore`，并复制 `.templates/tt-prune.sh`。
 
-`teamtype-update-check.timer` 每天检查并安装 GitHub 最新稳定版，更新后重启运行中的项目，重启失败会恢复旧程序。更新失败时查看日志：
+`teamtype-update-check.timer` 每天检查 `utf8-coding/teamtype` 的新版 Linux Beta 和正式版，跳过 Canary，更新后逐个重启运行中的项目，重启失败会恢复旧程序。更新失败时查看日志：
 
 ```sh
 sudo journalctl -u teamtype-update-check.service -p err

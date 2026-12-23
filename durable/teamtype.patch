@@ -1,0 +1,2790 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index b34e71c..2edd605 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1265,7 +1265,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+ [[package]]
+ name = "e2e-tests"
+-version = "0.9.3"
++version = "0.1.2-beta"
+ dependencies = [
+  "anyhow",
+  "async-trait",
+@@ -4637,7 +4637,7 @@ dependencies = [
+
+ [[package]]
+ name = "teamtype"
+-version = "0.9.3"
++version = "0.1.2-beta"
+ dependencies = [
+  "anyhow",
+  "async-trait",
+@@ -4665,6 +4665,7 @@ dependencies = [
+  "rust-ini",
+  "serde",
+  "serde_json",
++ "sha2 0.10.9",
+  "tempfile",
+  "time",
+  "tokio",
+diff --git a/Cargo.toml b/Cargo.toml
+index b8e3b9f..d9927e3 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -11,14 +11,14 @@ resolver = "3"
+ members = ["crates/teamtype", "crates/e2e-tests"]
+
+ [workspace.package]
+-version = "0.9.3"
++version = "0.1.2-beta"
+ authors = [
+     "Moritz Neeb <nt4u@kpvn.de>",
+     "blinry <mail@blinry.org>",
+     "Caleb Maclennan <caleb@alerque.com>",
+ ]
+ homepage = "https://teamtype.github.io/teamtype/"
+-repository = "https://github.com/teamtype/teamtype"
++repository = "https://github.com/utf8-coding/teamtype"
+ license = "AGPL-3.0-or-later"
+ edition = "2024"
+ rust-version = "1.89.0"
+diff --git a/README.md b/README.md
+index 6901c40..ca7955e 100644
+--- a/README.md
++++ b/README.md
+@@ -8,6 +8,14 @@ SPDX-License-Identifier: CC-BY-SA-4.0
+
+ <img src="https://raw.githubusercontent.com/teamtype/teamtype-design/refs/heads/main/logo/regular/on-light.svg" width="250px">
+
++## Linux Beta · utf8-coding/teamtype
++
++This AI-modified fork of [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3) saves edits before sharing them, recovers interrupted writes without replaying an insertion as a new edit, and reduces memory spikes when opening long histories. Clients can also retry a keyed edit without applying it twice.
++
++Download the [Linux x86-64 or ARM64 release](https://github.com/utf8-coding/teamtype/releases/tag/v0.1.2_beta). Stop the daemon, back up the project including `.teamtype`, replace the `teamtype` executable, and restart with the same command. Existing join addresses and the official VS Code extension still work. The original authors retain credit and the AGPL-3.0-or-later license applies.
++
++## Upstream documentation
++
+ *Multiplayer mode for your text editor!*
+
+ For complete end-user documentation see the [Teamtype Documentation][docs] site.
+diff --git a/RELEASE_NOTES.md b/RELEASE_NOTES.md
+new file mode 100644
+index 0000000..202176a
+--- /dev/null
++++ b/RELEASE_NOTES.md
+@@ -0,0 +1,13 @@
++# Teamtype v0.1.2_beta · Linux
++
++This fork of Teamtype 0.9.3 keeps the upstream peer protocol. AI-assisted changes add durable edits, crash recovery, lower startup memory use on long histories, and optional retry IDs for scripts. The source includes editor fixes. The existing official VS Code extension remains compatible.
++
++## Upgrade from Teamtype 0.9.3 or the previous wrapper release
++
++1. Choose the `x86_64` or `aarch64` Linux archive for `uname -m`. Verify the download against `SHA256SUMS`.
++2. Stop `share` or `join` in the project. Back up the project, including the hidden `.teamtype` directory.
++3. Replace the executable at the existing path and check that `teamtype --version` reports `0.1.2_beta`. Start it with the same command in the same directory.
++
++Keep the existing history, key and join address. Members can keep using their existing clients. For servers managed by teamtype-wrapper, upgrade the update checker to the matching Beta to follow this fork. The optional systemd memory budget requires a separate configuration change.
++
++For rollback, stop the new daemon cleanly. If `.teamtype/pending-v1` remains, let this version finish recovery first. Restore the previous executable and restart with the current project files. New retry IDs are local to the accepting daemon. Existing independently generated changes are preserved.
+diff --git a/crates/teamtype/Cargo.toml b/crates/teamtype/Cargo.toml
+index e8ffd8f..3e3d8fe 100644
+--- a/crates/teamtype/Cargo.toml
++++ b/crates/teamtype/Cargo.toml
+@@ -76,6 +76,7 @@ rand = "0.8"
+ ropey = "1"
+ rust-ini = "0.21"
+ serde_json.workspace = true
++sha2 = "0.10"
+ tempfile.workspace = true
+ tracing.workspace = true
+ url = "2"
+diff --git a/crates/teamtype/build.rs b/crates/teamtype/build.rs
+index 8122b75..289b543 100644
+--- a/crates/teamtype/build.rs
++++ b/crates/teamtype/build.rs
+@@ -122,7 +122,9 @@ fn formulate_version() -> Result<&'static str> {
+     let git_describe = var("VERGEN_GIT_DESCRIBE")?;
+     let describe_expression =
+         Regex::new(r"^v(?<tag>\d+\.\d+\.\d+)-(?<counter>\d+)-g(?<sha>[0-9a-f]+)$")?;
+-    let semver = if let Some(captures) = describe_expression.captures(&git_describe) {
++    let semver = if manifest_version.contains('-') {
++        manifest_version.replace('-', "_")
++    } else if let Some(captures) = describe_expression.captures(&git_describe) {
+         if manifest_version != captures["tag"] {
+             println!(
+                 "cargo::warning=The most recent annotated tag '{}' does not match the manifest version '{}'.",
+@@ -143,6 +145,7 @@ fn formulate_version() -> Result<&'static str> {
+         .then_some("-dirty")
+         .unwrap_or("");
+     let git_sha_prefix = git_sha.get(..9).unwrap_or(&git_sha);
+-    let version = format!("{semver} ({git_sha_prefix}{dirty_suffix} {commit_date})");
++    let version =
++        format!("{semver} (durable-v1 memory-v2 {git_sha_prefix}{dirty_suffix} {commit_date})");
+     Ok(Box::leak(version.into_boxed_str()))
+ }
+diff --git a/crates/teamtype/src/daemon.rs b/crates/teamtype/src/daemon.rs
+index b0bb315..3156c36 100644
+--- a/crates/teamtype/src/daemon.rs
++++ b/crates/teamtype/src/daemon.rs
+@@ -21,7 +21,6 @@ use automerge::{
+ };
+ use futures::SinkExt;
+ use rand::Rng;
+-use tokio::sync::broadcast::error::RecvError;
+ use tokio::{
+     sync::{broadcast, mpsc, oneshot},
+     time::sleep,
+@@ -31,13 +30,14 @@ use tracing::{debug, error, info, warn};
+
+ use crate::config::{self, AppConfig};
+ use crate::document::{self, Document};
++use crate::durable::{Receipt, Store};
+ use crate::editor::{self, EditorId, EditorWriter};
+ use crate::editor_connection::EditorConnection;
+ use crate::editor_protocol::{
+     EditorProtocolMessageError, EditorProtocolMessageFromEditor, EditorProtocolMessageToEditor,
+     IncomingMessage, JSONRPCResponse, OutgoingMessage,
+ };
+-use crate::path::{AbsolutePath, RelativePath};
++use crate::path::{AbsolutePath, FileUri, RelativePath};
+ use crate::peer;
+ use crate::sandbox;
+ use crate::types::{
+@@ -60,7 +60,7 @@ pub enum DocMessage {
+     ToEditor(EditorId, OutgoingMessage),
+     FromWatcher(WatcherEvent),
+     RescanFiles,
+-    Persist,
++    Shutdown(oneshot::Sender<()>),
+     RandomEdit,
+     ReceiveSyncMessage {
+         message: AutomergeSyncMessage,
+@@ -84,7 +84,7 @@ impl fmt::Debug for DocMessage {
+             Self::ToEditor(id, m) => format!("ToEditor({id}, {m:?})"),
+             Self::FromWatcher(e) => format!("FromWatcher({e:?}"),
+             Self::RescanFiles => "RescanFiles".to_string(),
+-            Self::Persist => "Persist".to_string(),
++            Self::Shutdown(_) => "Shutdown".to_string(),
+             Self::RandomEdit => "RandomEdit".to_string(),
+             Self::ReceiveSyncMessage { .. } => "ReceiveSyncMessage".to_string(),
+             Self::GenerateSyncMessage { .. } => "GenerateSyncMessage".to_string(),
+@@ -115,7 +115,9 @@ pub struct DocumentActor {
+     /// The Document is the main I/O managed resource of this actor.
+     crdt_doc: Document,
+     app_config: AppConfig,
+-    save_fully: bool,
++    store: Option<Store>,
++    receipt: Option<Receipt>,
++    empty_save: Option<EditorProtocolMessageToEditor>,
+ }
+
+ impl DocumentActor {
+@@ -130,6 +132,8 @@ impl DocumentActor {
+     ) -> Self {
+         // If there is a persisted version in base_dir/.teamtype/doc, load it.
+         // TODO: Pull out ".teamtype" string into a constant.
++        let store =
++            persist.then(|| Store::open(&app_config.base_dir).expect("recover Teamtype history"));
+         let persistence_file = app_config.base_dir.join(".teamtype/doc");
+         let persistence_file_exists = sandbox::exists(&app_config.base_dir, &persistence_file)
+             .expect("Could not check for the existence of the persistence file");
+@@ -140,9 +144,11 @@ impl DocumentActor {
+                 "Loading persisted CRDT document from '{}'.",
+                 persistence_file.display()
+             );
+-            let bytes = sandbox::read_file(&app_config.base_dir, &persistence_file)
+-                .unwrap_or_else(|_| panic!("Could not read file '{}'", persistence_file.display()));
+-            Document::load(&bytes)
++            store
++                .as_ref()
++                .unwrap()
++                .load()
++                .expect("load persisted Teamtype history")
+         } else {
+             Document::default()
+         };
+@@ -156,7 +162,9 @@ impl DocumentActor {
+             ephemeral_states: HashMap::default(),
+             app_config,
+             crdt_doc,
+-            save_fully: true,
++            store,
++            receipt: None,
++            empty_save: None,
+         };
+
+         if persistence_file_exists && persist {
+@@ -165,9 +173,42 @@ impl DocumentActor {
+             s.read_current_content_from_dir(true);
+         }
+
++        if let Some(store) = &mut s.store {
++            store
++                .checkpoint(&mut s.crdt_doc)
++                .expect("checkpoint Teamtype history");
++        }
+         s
+     }
+
++    // Only the actor can make a change visible. Complete the durable commit
++    // before another message can request sync, or an editor sees a response.
++    fn publish(&mut self, paths: HashSet<RelativePath>) {
++        if let Some(store) = &mut self.store {
++            store
++                .commit(&mut self.crdt_doc, paths, self.receipt.take())
++                .expect("commit Teamtype history");
++        } else {
++            for path in paths {
++                match self.current_file_content(&path) {
++                    Some(document::Content::String(s)) => {
++                        self.ensure_file_has_bytes(&path, s.as_bytes())
++                    }
++                    Some(document::Content::Bytes(b)) => self.ensure_file_has_bytes(&path, b),
++                    None => {
++                        if let Err(e) = sandbox::remove_file(
++                            &self.app_config.base_dir,
++                            &self.absolute_path_for_file_path(&path),
++                        ) {
++                            warn!("Failed to remove file {path}: {e}");
++                        }
++                    }
++                }
++            }
++        }
++        let _ = self.doc_changed_ping_tx.send(());
++    }
++
+     /// If any editor owns the file, it means that the daemon doesn't have ownership.
+     #[must_use]
+     fn owns(&self, file_path: &RelativePath) -> bool {
+@@ -204,28 +245,18 @@ impl DocumentActor {
+             }
+             DocMessage::FromWatcher(watcher_event) => {
+                 self.handle_watcher_event(&watcher_event);
++                self.publish(HashSet::new());
+             }
+             DocMessage::RescanFiles => {
+                 self.read_current_content_from_dir(false);
++                self.publish(HashSet::new());
+             }
+-            DocMessage::Persist => {
+-                let persistence_file = self.app_config.base_dir.join(".teamtype/doc");
+-                if self.save_fully {
+-                    debug!("Persisting CRDT document fully.");
+-                    let bytes = self.crdt_doc.save();
+-                    sandbox::write_file(&self.app_config.base_dir, &persistence_file, &bytes)
+-                        .unwrap_or_else(|_| {
+-                            panic!("Failed to persist to '{}'", persistence_file.display())
+-                        });
+-                    self.save_fully = false;
+-                } else {
+-                    debug!("Persisting CRDT document incrementally.");
+-                    let bytes = self.crdt_doc.save_incremental();
+-                    sandbox::append_file(&self.app_config.base_dir, &persistence_file, &bytes)
+-                        .unwrap_or_else(|_| {
+-                            panic!("Failed to persist to '{}'", persistence_file.display())
+-                        });
++            DocMessage::Shutdown(done) => {
++                self.publish(HashSet::new());
++                if let Some(store) = &mut self.store {
++                    store.checkpoint_if_dirty(&mut self.crdt_doc);
+                 }
++                let _ = done.send(());
+             }
+             DocMessage::ReceiveSyncMessage {
+                 message,
+@@ -239,24 +270,17 @@ impl DocumentActor {
+                 let patch_effects = PatchEffect::from_crdt_patches(&patches);
+
+                 let mut file_deltas = vec![];
++                let mut paths = HashSet::new();
+
+                 for patch_effect in patch_effects {
+                     match patch_effect {
+                         PatchEffect::FileChange(file_text_delta) => {
++                            paths.insert(file_text_delta.file_path.clone());
+                             file_deltas.push(file_text_delta);
+                         }
+                         PatchEffect::FileRemoval(file_path) => {
+-                            if self.owns(&file_path) {
+-                                info!("Removing file {file_path}.");
+-
+-                                sandbox::remove_file(
+-                                    &self.app_config.base_dir,
+-                                    &self.absolute_path_for_file_path(&file_path),
+-                                )
+-                                .unwrap_or_else(|err| {
+-                                    warn!("Failed to remove file {file_path}: {err}");
+-                                });
+-                            } else {
++                            paths.insert(file_path.clone());
++                            if !self.owns(&file_path) {
+                                 // At least one editor has the file open. We want to allow it to
+                                 // keep editing it. Conceptually, we want to treat the file as
+                                 // still there, but send deltas to the editor to make it empty.
+@@ -297,14 +321,27 @@ impl DocumentActor {
+                                 }
+                             }
+                         }
+-                        PatchEffect::FileBytes(file_path, bytes) => {
+-                            self.ensure_file_has_bytes(&file_path, &bytes);
++                        PatchEffect::FileBytes(file_path, _) => {
++                            paths.insert(file_path);
+                         }
+                         PatchEffect::NoEffect => {}
+                     }
+                 }
+
+-                self.write_files_changed_in_file_deltas(&file_deltas);
++                let unowned = paths.iter().filter(|p| self.owns(p)).cloned().collect();
++                if let Some(store) = &mut self.store {
++                    store
++                        .receive(
++                            &mut self.crdt_doc,
++                            paths,
++                            &heads_before_sync_message,
++                            &unowned,
++                        )
++                        .expect("commit received Teamtype history");
++                    let _ = self.doc_changed_ping_tx.send(());
++                } else {
++                    self.publish(paths);
++                }
+
+                 for file_text_delta in &file_deltas {
+                     let message = ComponentMessage::Edit {
+@@ -404,10 +441,144 @@ impl DocumentActor {
+         self.crdt_doc.actor_id() + "-" + editor_id.to_string().as_str()
+     }
+
++    // Look up the durable operation before touching connection-local OT counters.
++    // Plain JSON-RPC request numbers are routinely reused after reconnects.
++    async fn editor_request(
++        &mut self,
++        editor_id: EditorId,
++        payload: &EditorProtocolMessageFromEditor,
++    ) -> Result<(String, Vec<EditorProtocolMessageToEditor>), EditorProtocolMessageError> {
++        use EditorProtocolMessageFromEditor::{Edit, ReplaceOnce};
++        let invalid = |s: &str| EditorProtocolMessageError {
++            code: -32602,
++            message: s.to_owned(),
++            data: None,
++        };
++        let key = match payload {
++            Edit {
++                operation_id: Some(_),
++                base_hash: None,
++                ..
++            } if self.store.is_some() => return Err(invalid("Keyed edits require baseHash")),
++            Edit {
++                operation_id: Some(key),
++                ..
++            } if self.store.is_some() => Some(key),
++            ReplaceOnce {
++                operation_id: key, ..
++            } => Some(key),
++            _ => None,
++        };
++        let receipt = if let Some(key) = key {
++            if key.is_empty() || key.len() > 128 {
++                return Err(invalid("Invalid operation ID"));
++            }
++            let store = self
++                .store
++                .as_ref()
++                .ok_or_else(|| invalid("Persistence disabled"))?;
++            let receipt = Receipt::new(
++                key,
++                &serde_json::to_vec(payload).expect("serialize request"),
++            );
++            if store
++                .accepted(&receipt)
++                .map_err(|e| invalid(&e.to_string()))?
++            {
++                return Ok(("already_applied".into(), Vec::new()));
++            }
++            Some(receipt)
++        } else {
++            None
++        };
++        if let ReplaceOnce {
++            uri,
++            old_text,
++            new_text,
++            ..
++        } = payload
++        {
++            let absolute = FileUri::try_from(uri.clone())
++                .map_err(|_| invalid("Invalid URI"))?
++                .to_absolute_path();
++            let path = RelativePath::try_from_absolute(&self.app_config.base_dir, &absolute)
++                .map_err(|_| invalid("Invalid path"))?;
++            // A keyed command does not acquire editor ownership. In particular,
++            // replaying a committed request must not cause an open/close write.
++            if !absolute.is_file() || sandbox::ignored(&self.app_config, &absolute).unwrap_or(true)
++            {
++                return Err(invalid("File missing or ignored"));
++            }
++            if self.owns(&path) {
++                // A local save may still be waiting in the watcher's debounce queue.
++                let data = sandbox::read_file(&self.app_config.base_dir, &absolute)
++                    .map_err(|_| invalid("Cannot read file"))?;
++                let text = String::from_utf8(data).map_err(|_| invalid("unsupported_text"))?;
++                self.crdt_doc.update_text(&text, &path);
++                self.publish(HashSet::new());
++            }
++            let Some(document::Content::String(text)) = self.current_file_content(&path) else {
++                return Err(invalid("Invalid text file"));
++            };
++            if old_text.is_empty() {
++                return Err(invalid("invalid_text"));
++            }
++            let start = text
++                .find(old_text)
++                .ok_or_else(|| invalid("text_not_found"))?;
++            let first = text[start..].chars().next().unwrap().len_utf8();
++            if text[start + first..].contains(old_text) {
++                return Err(invalid("ambiguous_match"));
++            }
++            if text.len() - old_text.len() + new_text.len() > 2 * 1024 * 1024 {
++                return Err(invalid("unsupported_text"));
++            }
++            if old_text == new_text {
++                self.receipt = receipt;
++                self.publish(HashSet::new());
++                return Ok(("unchanged".into(), Vec::new()));
++            }
++            let mut delta = TextDelta::default();
++            delta.retain(text[..start].chars().count());
++            delta.delete(old_text.chars().count());
++            delta.insert(new_text);
++            self.receipt = receipt;
++            // This is a command against the actor's current document. Notify the
++            // requester too so its open buffer gets the normal OT update.
++            self.process_component_message(
++                None,
++                &ComponentMessage::Edit {
++                    file_path: path,
++                    delta,
++                },
++            )
++            .await;
++            return Ok(("success".into(), Vec::new()));
++        }
++        self.receipt = receipt;
++        if let Edit {
++            uri,
++            operation_id: Some(operation_id),
++            save_empty: true,
++            ..
++        } = payload
++            && self.receipt.is_some()
++        {
++            self.empty_save = Some(EditorProtocolMessageToEditor::SaveEmpty {
++                uri: uri.clone(),
++                operation_id: operation_id.clone(),
++            });
++        }
++        let result = self.react_to_message_from_editor(editor_id, payload).await;
++        self.receipt = None;
++        self.empty_save = None;
++        result.map(|messages| ("success".into(), messages))
++    }
++
+     async fn handle_message_from_editor(&mut self, editor_id: EditorId, message: IncomingMessage) {
+         match message {
+             IncomingMessage::Request { id, payload } => {
+-                let result = self.react_to_message_from_editor(editor_id, &payload).await;
++                let result = self.editor_request(editor_id, &payload).await;
+                 match result {
+                     Err(error) => {
+                         error!("Error for JSON-RPC request: {:?}", error);
+@@ -420,12 +591,12 @@ impl DocumentActor {
+                         )
+                         .await;
+                     }
+-                    Ok(messages) => {
++                    Ok((result, messages)) => {
+                         self.send_to_editor_client(
+                             &editor_id,
+                             OutgoingMessage::Response(JSONRPCResponse::RequestSuccess {
+                                 id,
+-                                result: "success".into(),
++                                result,
+                             }),
+                         )
+                         .await;
+@@ -440,7 +611,7 @@ impl DocumentActor {
+                 }
+             }
+             IncomingMessage::Notification { payload } => {
+-                let _ = self.react_to_message_from_editor(editor_id, &payload).await;
++                let _ = self.editor_request(editor_id, &payload).await;
+             }
+         }
+     }
+@@ -452,11 +623,14 @@ impl DocumentActor {
+
+         if self.owns(&relative_file_path) {
+             match watcher_event.event_type {
++                WatcherEventType::Rescan => {} // The debounced scan follows every event.
+                 WatcherEventType::Created | WatcherEventType::Changed => {
+                     self.file_created_or_changed(&relative_file_path);
+                 }
+                 WatcherEventType::Removed => {
+-                    self.file_removed(&relative_file_path);
++                    if !watcher_event.file_path.exists() {
++                        self.file_removed(&relative_file_path);
++                    }
+                 }
+             }
+         }
+@@ -464,7 +638,6 @@ impl DocumentActor {
+
+     fn file_removed(&mut self, relative_file_path: &RelativePath) {
+         self.remove_file(relative_file_path);
+-        let _ = self.doc_changed_ping_tx.send(());
+     }
+
+     // We react to file creations and changes in the same way because macOS sometimes
+@@ -482,15 +655,8 @@ impl DocumentActor {
+                 return;
+             }
+         };
+-        if let Ok(new_content) = String::from_utf8(new_content.clone()) {
+-            self.crdt_doc.update_text(&new_content, relative_file_path);
+-            // TODO: Once we get back to processing file changes while editors have it
+-            // open, send the delta returned by update_text to editors.
+-        } else {
+-            self.crdt_doc
+-                .set_file(document::Content::Bytes(new_content), relative_file_path);
+-        }
+-        let _ = self.doc_changed_ping_tx.send(());
++        self.crdt_doc
++            .import_disk(relative_file_path, Some(new_content));
+     }
+
+     #[must_use]
+@@ -499,11 +665,8 @@ impl DocumentActor {
+         message: AutomergeSyncMessage,
+         peer_state: &mut SyncState,
+     ) -> Vec<Patch> {
+-        let patches = self
+-            .crdt_doc
+-            .receive_sync_message_log_patches(message, peer_state);
+-        let _ = self.doc_changed_ping_tx.send(());
+-        patches
++        self.crdt_doc
++            .receive_sync_message_log_patches(message, peer_state)
+     }
+
+     #[must_use]
+@@ -543,10 +706,9 @@ impl DocumentActor {
+     }
+
+     async fn send_to_editor_client(&mut self, editor_id: &EditorId, message: OutgoingMessage) {
+-        let connection = self
+-            .editor_connections
+-            .get_mut(editor_id)
+-            .expect("Could not get editor handle");
++        let Some(connection) = self.editor_connections.get_mut(editor_id) else {
++            return;
++        };
+
+         connection.1.send(message).await.unwrap_or_else(|err| {
+             error!("Failed to send message to editor: {err} Removing editor.");
+@@ -554,30 +716,6 @@ impl DocumentActor {
+         });
+     }
+
+-    fn write_files_changed_in_file_deltas(&self, file_deltas: &[FileTextDelta]) {
+-        // Collect file paths into a set, so we don't write files multiple times on complex
+-        // patches.
+-        let mut file_paths = HashSet::new();
+-        for FileTextDelta { file_path, .. } in file_deltas {
+-            file_paths.insert(file_path);
+-        }
+-
+-        for file_path in file_paths {
+-            self.write_file(file_path);
+-        }
+-    }
+-
+-    fn write_file(&self, file_path: &RelativePath) {
+-        if let Some(document::Content::String(text)) = self.current_file_content(file_path) {
+-            let bytes = text.as_bytes();
+-            self.ensure_file_has_bytes(file_path, bytes);
+-        } else {
+-            warn!(
+-                "Failed to get content of file '{file_path}' when writing to disk. Key should have existed?"
+-            );
+-        }
+-    }
+-
+     fn ensure_file_has_bytes(&self, file_path: &RelativePath, bytes: &[u8]) {
+         let abs_path = self.absolute_path_for_file_path(file_path);
+         if sandbox::exists(&self.app_config.base_dir, &abs_path)
+@@ -617,18 +755,14 @@ impl DocumentActor {
+                         RelativePath::try_from_path(&self.app_config.base_dir, &file_path)
+                             .expect("Walked file path should be within base directory");
+                     if self.owns(&relative_file_path) {
+-                        if let Ok(text) = String::from_utf8(bytes.clone()) {
+-                            if init {
+-                                self.crdt_doc.set_file(
+-                                    document::Content::String(text.clone()),
+-                                    &relative_file_path,
+-                                );
+-                            } else {
+-                                self.crdt_doc.update_text(&text, &relative_file_path);
+-                            }
++                        if init {
++                            let content = match String::from_utf8(bytes) {
++                                Ok(text) => document::Content::String(text),
++                                Err(err) => document::Content::Bytes(err.into_bytes()),
++                            };
++                            self.crdt_doc.set_file(content, &relative_file_path);
+                         } else {
+-                            self.crdt_doc
+-                                .set_file(document::Content::Bytes(bytes), &relative_file_path);
++                            self.crdt_doc.import_disk(&relative_file_path, Some(bytes));
+                         }
+                     }
+                 }
+@@ -652,7 +786,6 @@ impl DocumentActor {
+                 self.remove_file(&relative_file_path);
+             }
+         }
+-        let _ = self.doc_changed_ping_tx.send(());
+     }
+
+     fn current_file_content(&self, file_path: &RelativePath) -> Option<&document::Content> {
+@@ -707,17 +840,48 @@ impl DocumentActor {
+                     // The file doesn't exist yet - create it in the Automerge document.
+                     self.crdt_doc
+                         .set_file(document::Content::String(content.clone()), file_path);
+-                    let _ = self.doc_changed_ping_tx.send(());
+-                    self.write_file(file_path);
++                    self.publish(HashSet::from([file_path.clone()]));
+                 }
+             }
+             ComponentMessage::Close { file_path } => {
+-                self.write_file(file_path);
++                if self.crdt_doc.file_exists(file_path) {
++                    self.publish(HashSet::from([file_path.clone()]));
++                }
+             }
+             ComponentMessage::Edit { file_path, delta } => {
+                 self.crdt_doc.apply_delta_to_doc(delta, file_path).expect("Failed to apply delta to document while handling edit ComponentMessage. Probably the delta doesn't fit the document content.");
+-                let _ = self.doc_changed_ping_tx.send(());
+-                self.write_file(file_path);
++                if let (Some(id), Some(notification)) = (from_editor, self.empty_save.take())
++                    && matches!(self.current_file_content(file_path),Some(document::Content::String(text)) if text.is_empty())
++                {
++                    // VS Code rejects a save when the daemon has already replaced
++                    // the file with an empty one. Let the originating editor save
++                    // after journal sync, then finish the projection if necessary.
++                    let path = self.absolute_path_for_file_path(file_path);
++                    let tx = self
++                        .store
++                        .as_ref()
++                        .unwrap()
++                        .stage_empty(
++                            &mut self.crdt_doc,
++                            file_path.clone(),
++                            self.receipt.take().unwrap(),
++                        )
++                        .expect("journal empty file");
++                    self.send_to_editor_client(&id, OutgoingMessage::Notification(notification))
++                        .await;
++                    let deadline = Instant::now() + Duration::from_millis(200);
++                    while path.metadata().is_ok_and(|m| m.len() != 0) && Instant::now() < deadline {
++                        sleep(Duration::from_millis(5)).await;
++                    }
++                    self.store
++                        .as_mut()
++                        .unwrap()
++                        .complete(tx)
++                        .expect("complete empty file");
++                    let _ = self.doc_changed_ping_tx.send(());
++                } else {
++                    self.publish(HashSet::from([file_path.clone()]));
++                }
+             }
+             ComponentMessage::Cursor {
+                 cursor_id,
+@@ -772,11 +936,9 @@ impl DocumentActor {
+         messages: Vec<ComponentMessage>,
+     ) -> Vec<EditorProtocolMessageToEditor> {
+         let mut all_responses = vec![];
+-        let connection = &mut self
+-            .editor_connections
+-            .get_mut(&editor_id)
+-            .expect("Could not get editor connection")
+-            .0;
++        let Some((connection, _)) = self.editor_connections.get_mut(&editor_id) else {
++            return all_responses;
++        };
+
+         for message in messages {
+             let mut responses = connection.message_from_inside(&message);
+@@ -845,8 +1007,31 @@ impl DocumentActor {
+     }
+
+     async fn run(&mut self) {
+-        while let Some(message) = self.doc_message_rx.recv().await {
++        loop {
++            // Only compact between actor messages, after the journal has been
++            // cleared. No timer is needed for an idle, clean project.
++            let next = if let Some(store) = &mut self.store
++                && let Some(deadline) = store.deadline()
++            {
++                tokio::select! {
++                    biased;
++                    _ = tokio::time::sleep_until(deadline) => {
++                        store.checkpoint_if_dirty(&mut self.crdt_doc);
++                        continue;
++                    }
++                    message = self.doc_message_rx.recv()=>message,
++                }
++            } else {
++                self.doc_message_rx.recv().await
++            };
++            let Some(message) = next else {
++                break;
++            };
++            let stopping = matches!(message, DocMessage::Shutdown(_));
+             self.handle_message(message).await;
++            if stopping {
++                break;
++            }
+         }
+         debug!("Channel towards document handle has been closed (probably shutting down).");
+     }
+@@ -902,10 +1087,13 @@ impl DocumentActorHandle {
+
+     /// The TCP and socket connections will send messages through this when they receive something.
+     pub async fn send_message(&self, message: DocMessage) {
+-        self.doc_message_tx
+-            .send(message)
+-            .await
+-            .expect("DocumentActor task has been killed");
++        let _ = self.doc_message_tx.send(message).await;
++    }
++
++    pub async fn shutdown(&self) -> Result<()> {
++        let (reply, done) = oneshot::channel();
++        self.send_message(DocMessage::Shutdown(reply)).await;
++        done.await.context("document actor stopped before flush")
+     }
+
+     #[must_use]
+@@ -960,6 +1148,7 @@ impl Daemon {
+         prompt_bool: &(dyn Fn(&str) -> Result<bool> + Send + Sync),
+     ) -> Result<Self> {
+         let is_host = app_config.is_host();
++        let rescan = persist && (is_host || app_config.base_dir.join(".teamtype/doc").is_file());
+
+         let document_handle = DocumentActorHandle::new(&app_config, init, is_host, persist);
+
+@@ -974,9 +1163,8 @@ impl Daemon {
+         // Start file watcher.
+         spawn_file_watcher(&app_config, document_handle.clone());
+
+-        if persist {
+-            // Start persister.
+-            spawn_persister(document_handle.clone());
++        if rescan {
++            document_handle.send_message(DocMessage::RescanFiles).await;
+         }
+
+         // Start connection manager.
+@@ -1064,36 +1252,6 @@ fn spawn_file_watcher(app_config: &AppConfig, document_handle: DocumentActorHand
+     });
+ }
+
+-fn spawn_persister(document_handle: DocumentActorHandle) {
+-    tokio::spawn(async move {
+-        let mut doc_changed_ping_rx = document_handle.subscribe_document_changes();
+-
+-        document_handle.send_message(DocMessage::Persist).await;
+-
+-        loop {
+-            match doc_changed_ping_rx.recv().await {
+-                Ok(()) => {
+-                    // The document has changed.
+-                }
+-                Err(RecvError::Closed) => {
+-                    panic!("Doc changed channel has been closed");
+-                }
+-                Err(RecvError::Lagged(_)) => {
+-                    // This is fine, the messages in this channel are just pings.
+-                    // It's fine if we miss some.
+-                    debug!("Doc changed ping channel lagged (this is probably fine).");
+-                }
+-            }
+-
+-            document_handle.send_message(DocMessage::Persist).await;
+-
+-            // Alternatively to sleeping, we could use a "back channel" in the Persist
+-            // message, so that the daemon tells us when it's done persisting.
+-            sleep(Duration::from_secs(1)).await;
+-        }
+-    });
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/teamtype/src/document.rs b/crates/teamtype/src/document.rs
+index 5cbd0e4..9049941 100644
+--- a/crates/teamtype/src/document.rs
++++ b/crates/teamtype/src/document.rs
+@@ -19,7 +19,7 @@ use tracing::{debug, info};
+
+ use crate::{
+     path::RelativePath,
+-    types::{EditorTextDelta, PatchEffect, TextDelta},
++    types::{PatchEffect, TextDelta, TextOp},
+ };
+
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -60,6 +60,10 @@ impl Document {
+     pub fn load(bytes: &[u8]) -> Self {
+         let doc =
+             AutoCommit::load(bytes).expect("Failed to load Automerge document from given bytes");
++        Self::from_doc(doc)
++    }
++
++    pub(crate) fn from_doc(doc: AutoCommit) -> Self {
+         let mut result = Self {
+             files: HashMap::default(),
+             doc,
+@@ -78,6 +82,45 @@ impl Document {
+         self.doc.save_incremental()
+     }
+
++    /// Import offline edits on the old branch before replaying the exact saved changes.
++    pub(crate) fn replay(&mut self, bytes: &[u8], base: &[ChangeHash]) -> Result<Vec<u8>> {
++        let offline = self.doc.save_after(base);
++        crate::history::replay(&mut self.doc, bytes)?;
++        self.files.clear();
++        self.update_files();
++        Ok(offline)
++    }
++
++    /// File notifications are debounced. A peer update may win the race with
++    /// a local save that was made against the pre-sync version of the file.
++    pub(crate) fn merge_disk(
++        &mut self,
++        mut branch: Self,
++        changes: Vec<(RelativePath, Option<Vec<u8>>)>,
++    ) -> Result<()> {
++        for (path, data) in changes {
++            branch.import_disk(&path, data);
++        }
++        branch.files.clear();
++        self.doc.merge(&mut branch.doc)?;
++        drop(branch);
++        self.files.clear();
++        self.update_files();
++        Ok(())
++    }
++
++    pub(crate) fn import_disk(&mut self, path: &RelativePath, data: Option<Vec<u8>>) {
++        match data {
++            None => self.remove_file(path),
++            Some(data) => match String::from_utf8(data) {
++                Ok(text) => {
++                    self.update_text(&text, path);
++                }
++                Err(e) => self.set_file(Content::Bytes(e.into_bytes()), path),
++            },
++        }
++    }
++
+     #[must_use]
+     pub fn actor_id(&self) -> String {
+         self.doc.get_actor().to_hex_string()
+@@ -147,41 +190,31 @@ impl Document {
+         delta: &TextDelta,
+         file_path: &RelativePath,
+     ) -> Result<()> {
+-        // Update Automerge document.
+-        let text_obj = self
+-            .text_obj(file_path)
+-            .expect("Couldn't get automerge text object, so not able to modify it");
+-        let mut offset = 0isize;
+-
++        let text_obj = self.text_obj(file_path)?;
+         let Some(Content::String(text)) = self.current_file_content(file_path) else {
+             bail!("File {file_path} not initialized before applying delta");
+         };
+-        // Clone so that `self` is no longer borrowed.
+-        let text = text.clone();
+-
+-        // TODO: Can we avoid/handle this panic, same as the one below?
+-        let ed_delta = EditorTextDelta::try_from_delta(delta.clone(), &text)?;
+-
+-        for op in &ed_delta.0 {
+-            // TODO: Can we avoid/handle this panic, e.g. by undoing previous deltas of this set?
+-            let (start, length) = op.range.as_relative(&text)?;
+-            self.doc
+-                .splice_text(
+-                    text_obj.clone(),
+-                    ((start as isize) + offset) as usize,
+-                    length as isize,
+-                    &op.replacement,
+-                )
+-                .expect("Failed to splice Automerge text object");
+-            offset -= length as isize;
+-            offset += op.replacement.chars().count() as isize;
++        // Validate the entire delta before the first splice. Both the CRDT and
++        // TextDelta count Unicode scalar values, including line separators.
++        let new_text = delta.apply_to(text)?;
++        anyhow::ensure!(
++            self.doc.text(&text_obj)? == *text,
++            "stale text cache for {file_path}"
++        );
++        let mut cursor = 0;
++        for op in &delta.0 {
++            match op {
++                TextOp::Retain(n) => cursor += n,
++                TextOp::Insert(s) => {
++                    self.doc.splice_text(&text_obj, cursor, 0, s)?;
++                    cursor += s.chars().count();
++                }
++                TextOp::Delete(n) => {
++                    self.doc
++                        .splice_text(&text_obj, cursor, (*n).try_into()?, "")?
++                }
++            }
+         }
+-
+-        // Update cached content.
+-        let Some(Content::String(old_text)) = self.files.get(file_path) else {
+-            bail!("Did not find text content in files cache at file_path");
+-        };
+-        let new_text = delta.apply_to(old_text)?;
+         self.files
+             .insert(file_path.clone(), Content::String(new_text));
+
+@@ -237,6 +270,9 @@ impl Document {
+                 panic!("Failed to get {file_path} text object");
+             };
+
++            if current_text == desired_text {
++                return None;
++            }
+             let chunks = dissimilar::diff(current_text, desired_text);
+             if let [] | [Chunk::Equal(_)] = chunks.as_slice() {
+                 return None;
+@@ -247,11 +283,6 @@ impl Document {
+             debug!("Full delta of this update: {text_delta}");
+             self.apply_delta_to_doc(&text_delta, file_path).expect("Failed to apply delta to document while updating text. Probably the delta doesn't fit the document content.");
+
+-            self.files.insert(
+-                file_path.clone(),
+-                Content::String(String::from(desired_text)),
+-            );
+-
+             Some(text_delta)
+         } else {
+             // The file doesn't exist in the CRDT yet, so we need to initialize it.
+@@ -284,10 +315,6 @@ impl Document {
+         match content {
+             Content::String(ref text) => {
+                 info!("Initializing {file_path} in the Teamtype history.");
+-                self.files
+-                    .insert(file_path.clone(), Content::String(text.clone()));
+-
+-                // Now it should definitely work?
+                 let file_map = self
+                     .top_level_map_obj("files")
+                     .expect("Failed to get files Map object");
+@@ -475,6 +502,19 @@ mod tests {
+         document.assert_file_content(&file, expected);
+     }
+
++    #[test]
++    fn invalid_trailing_op_does_not_modify_history() {
++        let mut doc = Document::default();
++        let path = RelativePath::new("x");
++        doc.update_text("a🙂\nb", &path);
++        let heads = doc.get_heads();
++        let mut delta = insert(1, "z");
++        delta.delete(10018);
++        assert!(doc.apply_delta_to_doc(&delta, &path).is_err());
++        assert_eq!(heads, doc.get_heads());
++        doc.assert_file_content(&path, "a🙂\nb");
++    }
++
+     #[test]
+     fn can_apply_delta_basic_insertion() {
+         let delta = insert(0, "foobar");
+diff --git a/crates/teamtype/src/durable.rs b/crates/teamtype/src/durable.rs
+new file mode 100644
+index 0000000..899455f
+--- /dev/null
++++ b/crates/teamtype/src/durable.rs
+@@ -0,0 +1,775 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++//! Single-writer redo log for the document actor. The upstream `doc` stays an
++//! ordinary Automerge snapshot followed by original incremental changes.
++use std::collections::{HashMap, HashSet};
++use std::fs::{self, File, OpenOptions};
++use std::io::{BufReader, Read, Seek, SeekFrom, Write};
++use std::os::unix::fs::MetadataExt;
++use std::path::{Component, Path, PathBuf};
++
++use anyhow::{Context, Result, ensure};
++use automerge::ChangeHash;
++use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
++use tempfile::NamedTempFile;
++use tokio::time::{Duration, Instant};
++
++use crate::document::{Content, Document};
++use crate::history;
++use crate::path::RelativePath;
++use crate::sandbox::check_inside_base_dir_and_canonicalize;
++
++type Hash = [u8; 32];
++fn hash(bytes: &[u8]) -> Hash {
++    Sha256::digest(bytes).into()
++}
++
++fn sync_dir(path: &Path) -> Result<()> {
++    File::open(path)?.sync_all()?;
++    Ok(())
++}
++
++fn ensure_parent(dir: &Path) -> Result<()> {
++    if !dir.try_exists()? {
++        let parent = dir.parent().context("missing directory parent")?;
++        ensure_parent(parent)?;
++        fs::create_dir(dir)?;
++        sync_dir(parent)?;
++    }
++    Ok(())
++}
++
++fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
++    let dir = path.parent().context("missing parent")?;
++    let mut tmp = NamedTempFile::new_in(dir)?;
++    tmp.write_all(bytes)?;
++    tmp.as_file().sync_all()?;
++    tmp.persist(path)?;
++    sync_dir(dir)
++}
++
++fn disk(path: &Path) -> Result<Option<Vec<u8>>> {
++    match fs::read(path) {
++        Ok(bytes) => Ok(Some(bytes)),
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
++        Err(e) => Err(e.into()),
++    }
++}
++
++fn bytes(content: &Content) -> &[u8] {
++    match content {
++        Content::String(s) => s.as_bytes(),
++        Content::Bytes(b) => b,
++    }
++}
++
++#[derive(Serialize, Deserialize, Debug, Clone)]
++pub(crate) struct Receipt {
++    key: Hash,
++    fingerprint: Hash,
++}
++
++impl Receipt {
++    pub fn new(key: &str, request: &[u8]) -> Self {
++        Self {
++            key: hash(key.as_bytes()),
++            fingerprint: hash(request),
++        }
++    }
++}
++
++#[derive(Serialize, Deserialize)]
++struct FileUpdate {
++    path: RelativePath,
++    before: Option<Hash>,
++    after: Option<Hash>,
++}
++
++#[derive(Serialize, Deserialize)]
++pub(crate) struct Commit {
++    offset: u64,
++    tail: Hash,
++    changes: Vec<u8>,
++    // Edits made to uninstalled files while stopped form a separate branch.
++    // A second interruption must preserve that branch as the next preimage.
++    offline: Vec<u8>,
++    files: Vec<FileUpdate>,
++    receipt: Option<Receipt>,
++    stage: String,
++}
++
++pub(crate) struct Store {
++    base: PathBuf,
++    dir: PathBuf,
++    _lock: File,
++    receipts: HashMap<Hash, Hash>,
++    unsnapshotted_bytes: usize,
++    unsnapshotted_commits: usize,
++    snapshot_due: Option<Instant>,
++}
++
++const SNAPSHOT_BYTES: usize = 1024 * 1024;
++const SNAPSHOT_COMMITS: usize = 512;
++const SNAPSHOT_INTERVAL: Duration = Duration::from_secs(10 * 60);
++const SNAPSHOT_DELAY: Duration = Duration::from_secs(1);
++
++impl Store {
++    pub fn open(base: &Path) -> Result<Self> {
++        let base = base.canonicalize()?;
++        let dir = base.join(".teamtype");
++        ensure!(dir.canonicalize()? == dir, "invalid Teamtype directory");
++        let lock = File::open(&dir)?;
++        lock.try_lock()
++            .context("another Teamtype daemon owns the project")?;
++        let mut store = Self {
++            base,
++            dir,
++            _lock: lock,
++            receipts: HashMap::new(),
++            unsnapshotted_bytes: 0,
++            unsnapshotted_commits: 0,
++            snapshot_due: None,
++        };
++        for name in ["doc", "pending-v1", "receipts-v1"] {
++            ensure!(
++                !store.dir.join(name).is_symlink(),
++                "symlink in Teamtype storage"
++            );
++        }
++        if let Some(raw) = disk(&store.dir.join("pending-v1"))? {
++            ensure!(
++                raw.len() >= 32 && hash(&raw[32..]) == raw[..32],
++                "invalid pending commit"
++            );
++            let tx: Commit = postcard::from_bytes(&raw[32..])?;
++            drop(raw);
++            ensure!(
++                tx.stage.starts_with("share-stage-") && !tx.stage.contains('/'),
++                "invalid stage"
++            );
++            store.install(&tx, true)?;
++        }
++        // The compact receipt index is local to this project and is never sent
++        // to peers. One 64-byte entry per keyed edit, no per-keystroke files.
++        let index = store.dir.join("receipts-v1");
++        if index.try_exists()? {
++            let mut reader = BufReader::new(File::open(index)?);
++            let len = reader.get_ref().metadata()?.len();
++            ensure!(len % 64 == 0, "truncated operation index");
++            store.receipts.try_reserve(usize::try_from(len / 64)?)?;
++            let mut pair = [0; 64];
++            for _ in 0..len / 64 {
++                reader.read_exact(&mut pair)?;
++                store
++                    .receipts
++                    .insert(pair[..32].try_into()?, pair[32..].try_into()?);
++            }
++        }
++        Ok(store)
++    }
++
++    pub fn load(&self) -> Result<Document> {
++        let file = File::open(self.dir.join("doc"))?;
++        let size = file.metadata()?.len();
++        Ok(Document::from_doc(history::load(
++            BufReader::new(file),
++            size,
++        )?))
++    }
++
++    pub fn checkpoint(&mut self, doc: &mut Document) -> Result<()> {
++        ensure!(
++            !self.dir.join("pending-v1").try_exists()?,
++            "cannot checkpoint a pending transaction"
++        );
++        atomic_write(&self.dir.join("doc"), &doc.save())?;
++        self.unsnapshotted_bytes = 0;
++        self.unsnapshotted_commits = 0;
++        self.snapshot_due = None;
++        Ok(())
++    }
++
++    pub fn deadline(&self) -> Option<Instant> {
++        self.snapshot_due
++    }
++
++    // Incremental commits have already been fsynced. Snapshot failure leaves
++    // the existing history usable, including the last completed transaction.
++    pub fn checkpoint_if_dirty(&mut self, doc: &mut Document) {
++        if self.snapshot_due.is_none() {
++            return;
++        }
++        if let Err(e) = self.checkpoint(doc) {
++            tracing::warn!("Could not compact Teamtype history: {e:#}");
++            self.snapshot_due = Some(Instant::now() + Duration::from_secs(60));
++            self.unsnapshotted_bytes = 0;
++            self.unsnapshotted_commits = 0;
++        }
++    }
++
++    pub fn accepted(&self, receipt: &Receipt) -> Result<bool> {
++        let Some(stored) = self.receipts.get(&receipt.key) else {
++            return Ok(false);
++        };
++        ensure!(
++            *stored == receipt.fingerprint,
++            "operation ID reused with a different request"
++        );
++        Ok(true)
++    }
++
++    fn append_receipt(&self, receipt: &Receipt) -> Result<()> {
++        let path = self.dir.join("receipts-v1");
++        let mut file = OpenOptions::new()
++            .create(true)
++            .truncate(false)
++            .write(true)
++            .read(true)
++            .open(&path)?;
++        let end = file.metadata()?.len();
++        let mut record = [0; 64];
++        record[..32].copy_from_slice(&receipt.key);
++        record[32..].copy_from_slice(&receipt.fingerprint);
++        if end > 0 {
++            let offset = (end - 1) / 64 * 64;
++            file.seek(SeekFrom::Start(offset))?;
++            let mut last = Vec::new();
++            file.read_to_end(&mut last)?;
++            if last == record {
++                file.sync_all()?;
++                return Ok(());
++            }
++            if last.len() < 64 {
++                ensure!(record.starts_with(&last), "invalid operation index suffix");
++                file.seek(SeekFrom::Start(offset))?;
++            }
++        }
++        file.write_all(&record)?;
++        file.sync_all()?;
++        if end < 64 {
++            sync_dir(&self.dir)?;
++        }
++        Ok(())
++    }
++
++    fn target(&self, path: &RelativePath) -> Result<PathBuf> {
++        ensure!(
++            path.components().all(|c| matches!(c, Component::Normal(_)))
++                && !path.as_os_str().is_empty(),
++            "invalid project path"
++        );
++        let dest = check_inside_base_dir_and_canonicalize(&self.base, &self.base.join(path))?;
++        ensure!(!dest.starts_with(&self.dir), "invalid project path");
++        Ok(dest)
++    }
++
++    fn tail(&self, offset: u64) -> Result<Hash> {
++        let mut file = File::open(self.dir.join("doc"))?;
++        let n = offset.min(4096);
++        file.seek(SeekFrom::Start(offset - n))?;
++        let mut buf = vec![0; n as usize];
++        file.read_exact(&mut buf)?;
++        Ok(hash(&buf))
++    }
++
++    pub fn commit(
++        &mut self,
++        doc: &mut Document,
++        paths: HashSet<RelativePath>,
++        receipt: Option<Receipt>,
++    ) -> Result<()> {
++        let changes = doc.save_incremental();
++        self.finish(doc, paths, changes, Vec::new(), receipt)
++    }
++
++    pub fn receive(
++        &mut self,
++        doc: &mut Document,
++        paths: HashSet<RelativePath>,
++        base: &[ChangeHash],
++        unowned: &HashSet<RelativePath>,
++    ) -> Result<()> {
++        let changes = doc.save_incremental();
++        let mut local = Vec::new();
++        for path in unowned {
++            if let Ok(before) = doc.file_content_at(path, base) {
++                let actual = disk(&self.target(path)?)?;
++                if actual.as_deref() != Some(before.as_bytes()) {
++                    local.push((path.clone(), actual));
++                }
++            }
++        }
++        let mut offline = Vec::new();
++        if !local.is_empty() {
++            // The pre-sync state is already on disk. fork_at would expand every
++            // historical operation in one batch, even for a one-character edit.
++            let mut branch = self.load()?;
++            ensure!(
++                branch.get_heads() == base,
++                "unexpected history during concurrent save"
++            );
++            doc.merge_disk(branch, local)?;
++            offline = doc.save_incremental();
++        }
++        self.finish(doc, paths, changes, offline, None)
++    }
++
++    pub fn stage_empty(
++        &self,
++        doc: &mut Document,
++        path: RelativePath,
++        receipt: Receipt,
++    ) -> Result<Commit> {
++        let offset = fs::metadata(self.dir.join("doc"))?.len();
++        let changes = doc.save_incremental();
++        self.prepare(
++            doc,
++            HashSet::from([path]),
++            changes,
++            Vec::new(),
++            offset,
++            Some(receipt),
++        )
++    }
++
++    fn finish(
++        &mut self,
++        doc: &Document,
++        paths: HashSet<RelativePath>,
++        changes: Vec<u8>,
++        offline: Vec<u8>,
++        receipt: Option<Receipt>,
++    ) -> Result<()> {
++        if changes.is_empty() && offline.is_empty() && paths.is_empty() && receipt.is_none() {
++            return Ok(());
++        }
++        let offset = fs::metadata(self.dir.join("doc"))?.len();
++        let tx = self.prepare(doc, paths, changes, offline, offset, receipt)?;
++        self.complete(tx)
++    }
++
++    pub fn complete(&mut self, tx: Commit) -> Result<()> {
++        self.install(&tx, false)?;
++        let added = tx.changes.len() + tx.offline.len();
++        if added > 0 {
++            let now = Instant::now();
++            self.unsnapshotted_bytes = self.unsnapshotted_bytes.saturating_add(added);
++            self.unsnapshotted_commits += 1;
++            let due = self.snapshot_due.get_or_insert(now + SNAPSHOT_INTERVAL);
++            if self.unsnapshotted_bytes >= SNAPSHOT_BYTES
++                || self.unsnapshotted_commits >= SNAPSHOT_COMMITS
++            {
++                *due = (*due).min(now + SNAPSHOT_DELAY);
++            }
++        }
++        if let Some(r) = tx.receipt {
++            self.receipts.insert(r.key, r.fingerprint);
++        }
++        Ok(())
++    }
++
++    fn prepare(
++        &self,
++        doc: &Document,
++        paths: HashSet<RelativePath>,
++        changes: Vec<u8>,
++        offline: Vec<u8>,
++        offset: u64,
++        receipt: Option<Receipt>,
++    ) -> Result<Commit> {
++        let stage = tempfile::Builder::new()
++            .prefix("share-stage-")
++            .tempdir_in(&self.dir)?;
++        let mut files = Vec::new();
++        for path in paths {
++            let dest = self.target(&path)?;
++            let old = disk(&dest)?;
++            let new = doc.current_file_content(&path).map(bytes);
++            if old.as_deref() == new
++                || (old.is_some() && new.is_some() && path.starts_with(".git/objects"))
++            {
++                continue;
++            }
++            let parent = dest.parent().context("missing parent")?;
++            ensure_parent(parent)?;
++            ensure!(
++                parent.metadata()?.dev() == self.dir.metadata()?.dev(),
++                "cross-device project file"
++            );
++            if let Some(data) = new {
++                let mut out = File::create_new(stage.path().join(files.len().to_string()))?;
++                if let Ok(metadata) = dest.metadata() {
++                    out.set_permissions(metadata.permissions())?;
++                }
++                out.write_all(data)?;
++                out.sync_all()?;
++            }
++            files.push(FileUpdate {
++                path,
++                before: old.as_deref().map(hash),
++                after: new.map(hash),
++            });
++        }
++        let tx = Commit {
++            offset,
++            tail: self.tail(offset)?,
++            changes,
++            offline,
++            files,
++            receipt,
++            stage: stage
++                .path()
++                .file_name()
++                .unwrap()
++                .to_str()
++                .unwrap()
++                .to_owned(),
++        };
++        sync_dir(stage.path())?;
++        let _ = stage.keep();
++        sync_dir(&self.dir)?;
++        let mut record = postcard::to_extend(&tx, vec![0; 32])?;
++        let checksum = hash(&record[32..]);
++        record[..32].copy_from_slice(&checksum);
++        // This rename publishes a complete redo record. No file or peer sees
++        // the transaction until both this record and the staged files are durable.
++        atomic_write(&self.dir.join("pending-v1"), &record)?;
++        Ok(tx)
++    }
++
++    fn install(&self, tx: &Commit, recovery: bool) -> Result<()> {
++        let stage = self.dir.join(&tx.stage);
++        ensure!(
++            stage.is_dir() && !stage.is_symlink() && tx.tail == self.tail(tx.offset)?,
++            "pending transaction belongs to a different history"
++        );
++        let mut changed = Vec::new();
++        for (i, update) in tx.files.iter().enumerate() {
++            let temp = stage.join(i.to_string());
++            // A rename consumes an insertion's stage or creates a deletion's
++            // tombstone. It is also evidence of which version was on disk.
++            let dest = self.target(&update.path)?;
++            if temp.try_exists()? != update.after.is_some() {
++                if recovery && dest.parent().unwrap().is_dir() {
++                    sync_dir(dest.parent().unwrap())?;
++                }
++                continue;
++            }
++            let current = disk(&dest)?;
++            let digest = current.as_deref().map(hash);
++            if digest != update.before && digest != update.after {
++                ensure!(
++                    recovery,
++                    "file changed during installation, recover from journal"
++                );
++                changed.push((update.path.clone(), current));
++                continue;
++            }
++            if let Some(expected) = update.after {
++                if digest == update.after {
++                    // A participating editor saved this version after journal sync.
++                    File::open(&dest)?.sync_all()?;
++                    sync_dir(dest.parent().unwrap())?;
++                    fs::remove_file(&temp)?;
++                    sync_dir(&stage)?;
++                    continue;
++                }
++                if recovery {
++                    ensure!(hash(&fs::read(&temp)?) == expected, "invalid staged file");
++                }
++                ensure_parent(dest.parent().unwrap())?;
++                fs::rename(&temp, &dest)?;
++            } else if current.is_some() {
++                fs::rename(&dest, &temp)?;
++            } else {
++                // Already deleted externally. Mark it installed before appending history.
++                File::create_new(&temp)?.sync_all()?;
++                sync_dir(&stage)?;
++                continue;
++            }
++            sync_dir(dest.parent().unwrap())?;
++            sync_dir(&stage)?;
++        }
++        if recovery {
++            sync_dir(&stage)?;
++        }
++        if !changed.is_empty() {
++            // A genuine offline edit to an uninstalled file was based on the
++            // pre-commit document. Import it there, then merge the original IDs.
++            let next = self.merge_offline(tx, changed)?;
++            fs::remove_dir_all(stage)?;
++            return self.install(&next, false);
++        }
++        // A short append is recoverable. Never truncate a different history.
++        let mut file = OpenOptions::new()
++            .read(true)
++            .write(true)
++            .open(self.dir.join("doc"))?;
++        ensure!(
++            file.metadata()?.len() >= tx.offset,
++            "incomplete base document"
++        );
++        file.seek(SeekFrom::Start(tx.offset))?;
++        let mut suffix = Vec::new();
++        file.read_to_end(&mut suffix)?;
++        let first = suffix.len().min(tx.changes.len());
++        ensure!(
++            tx.changes.starts_with(&suffix[..first]) && tx.offline.starts_with(&suffix[first..]),
++            "unexpected document suffix"
++        );
++        file.write_all(&tx.changes[first..])?;
++        file.write_all(&tx.offline[suffix.len() - first..])?;
++        file.sync_all()?;
++        if let Some(receipt) = &tx.receipt {
++            self.append_receipt(receipt)?;
++        }
++        fs::remove_file(self.dir.join("pending-v1"))?;
++        sync_dir(&self.dir)?;
++        fs::remove_dir_all(stage)?;
++        Ok(())
++    }
++
++    fn merge_offline(
++        &self,
++        tx: &Commit,
++        changed: Vec<(RelativePath, Option<Vec<u8>>)>,
++    ) -> Result<Commit> {
++        let file = File::open(self.dir.join("doc"))?;
++        ensure!(
++            file.metadata()?.len() == tx.offset,
++            "unexpected history before projection"
++        );
++        let mut base = history::load(BufReader::new(file), tx.offset)?;
++        history::replay(&mut base, &tx.offline)?;
++        let mut doc = Document::from_doc(base);
++        let heads = doc.get_heads();
++        let mut paths = HashSet::new();
++        for (path, data) in changed {
++            doc.import_disk(&path, data);
++            paths.insert(path);
++        }
++        let mut offline = tx.offline.clone();
++        offline.extend(doc.replay(&tx.changes, &heads)?);
++        self.prepare(
++            &doc,
++            paths,
++            tx.changes.clone(),
++            offline,
++            tx.offset,
++            tx.receipt.clone(),
++        )
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use tempfile::{TempDir, tempdir};
++
++    fn project() -> (TempDir, Store, Document, RelativePath) {
++        let dir = tempdir().unwrap();
++        fs::create_dir(dir.path().join(".teamtype")).unwrap();
++        let mut store = Store::open(dir.path()).unwrap();
++        let file = RelativePath::new("paper.tex");
++        let mut doc = Document::default();
++        doc.update_text("base\n", &file);
++        fs::write(dir.path().join(&file), "base\n").unwrap();
++        store.checkpoint(&mut doc).unwrap();
++        (dir, store, doc, file)
++    }
++
++    fn pending(store: &Store, doc: &mut Document, file: &RelativePath) -> Commit {
++        let offset = store.dir.join("doc").metadata().unwrap().len();
++        let changes = doc.save_incremental();
++        store
++            .prepare(
++                doc,
++                HashSet::from([file.clone()]),
++                changes,
++                Vec::new(),
++                offset,
++                Some(Receipt::new("op1", b"payload")),
++            )
++            .unwrap()
++    }
++
++    #[test]
++    fn restart_each_side_of_file_and_history_write() {
++        for phase in 0..=4 {
++            let (dir, store, mut doc, file) = project();
++            doc.update_text("base\nremote\n", &file);
++            let tx = pending(&store, &mut doc, &file);
++            let path = dir.path().join(&file);
++            let history = store.dir.join("doc");
++            if phase >= 1 {
++                fs::rename(store.dir.join(&tx.stage).join("0"), &path).unwrap();
++            }
++            if phase >= 2 {
++                let len = if phase == 2 {
++                    tx.changes.len() / 2
++                } else {
++                    tx.changes.len()
++                };
++                OpenOptions::new()
++                    .append(true)
++                    .open(&history)
++                    .unwrap()
++                    .write_all(&tx.changes[..len])
++                    .unwrap();
++            }
++            if phase == 4 {
++                fs::write(&path, "base\nremote\noffline\n").unwrap();
++            }
++            drop(store);
++            for _ in 0..2 {
++                let recovered = Store::open(dir.path()).unwrap();
++                let mut saved = Document::load(&fs::read(&history).unwrap());
++                assert_eq!(saved.get_heads(), doc.get_heads());
++                assert!(recovered.accepted(tx.receipt.as_ref().unwrap()).unwrap());
++                assert!(
++                    recovered
++                        .accepted(&Receipt::new("op1", b"different"))
++                        .is_err()
++                );
++                let disk_text = fs::read_to_string(&path).unwrap();
++                saved.update_text(&disk_text, &file);
++                assert_eq!(disk_text.matches("remote").count(), 1);
++                assert_eq!(
++                    disk_text.matches("offline").count(),
++                    usize::from(phase == 4)
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn preserve_offline_change_before_uninstalled_replacement() {
++        let (dir, store, mut doc, file) = project();
++        doc.update_text("base\nremote\n", &file);
++        let tx = pending(&store, &mut doc, &file);
++        fs::write(dir.path().join(&file), "offline\nbase\n").unwrap();
++        drop(store);
++        let recovered = Store::open(dir.path()).unwrap();
++        let merged = Document::load(&fs::read(recovered.dir.join("doc")).unwrap());
++        assert_eq!(
++            merged.current_file_content(&file),
++            Some(&Content::String("offline\nbase\nremote\n".into()))
++        );
++        assert_eq!(
++            fs::read_to_string(dir.path().join(file)).unwrap(),
++            "offline\nbase\nremote\n"
++        );
++        assert!(recovered.accepted(tx.receipt.as_ref().unwrap()).unwrap());
++    }
++
++    #[test]
++    fn checkpoint_keeps_receipts_and_next_increment() {
++        let (_dir, mut store, mut doc, file) = project();
++        let receipt = Receipt::new("stable", b"first");
++        doc.update_text("snapshot", &file);
++        store
++            .commit(
++                &mut doc,
++                HashSet::from([file.clone()]),
++                Some(receipt.clone()),
++            )
++            .unwrap();
++        let first = store.deadline().unwrap();
++        let saved = fs::read(store.dir.join("doc")).unwrap();
++        doc.update_text("next", &file);
++        let tx = pending(&store, &mut doc, &file);
++        assert!(store.checkpoint(&mut doc).is_err());
++        assert_eq!(fs::read(store.dir.join("doc")).unwrap(), saved);
++        store.complete(tx).unwrap();
++        assert_eq!(store.deadline(), Some(first));
++        store.checkpoint_if_dirty(&mut doc);
++        assert!(store.deadline().is_none());
++        let snapshot = fs::read(store.dir.join("doc")).unwrap();
++        doc.update_text("after snapshot", &file);
++        store
++            .commit(&mut doc, HashSet::from([file.clone()]), None)
++            .unwrap();
++        let appended = fs::read(store.dir.join("doc")).unwrap();
++        assert!(appended.starts_with(&snapshot) && appended.len() > snapshot.len());
++        drop(store);
++        let reopened = Store::open(_dir.path()).unwrap();
++        assert!(reopened.accepted(&receipt).unwrap());
++        assert_eq!(reopened.load().unwrap().get_heads(), doc.get_heads());
++        assert_eq!(Document::load(&appended).get_heads(), doc.get_heads());
++    }
++
++    #[test]
++    fn pending_watcher_edit_and_identical_concurrent_insert_are_both_kept() {
++        let (dir, mut store, mut doc, file) = project();
++        let base = doc.get_heads();
++        doc.update_text("base\nrepeat\n", &file);
++        let path = dir.path().join(&file);
++        fs::write(&path, "base\nrepeat\n").unwrap();
++        let paths = HashSet::from([file.clone()]);
++        store
++            .receive(&mut doc, paths.clone(), &base, &paths)
++            .unwrap();
++        assert_eq!(fs::read_to_string(path).unwrap(), "base\nrepeat\nrepeat\n");
++        let mut saved = Document::load(&fs::read(store.dir.join("doc")).unwrap());
++        assert_eq!(saved.get_heads(), doc.get_heads());
++        assert_eq!(saved.get_heads().len(), 2);
++    }
++
++    #[test]
++    fn interrupted_offline_merge_and_receipt_append() {
++        let (dir, store, mut doc, file) = project();
++        doc.update_text("base\nremote\n", &file);
++        let tx = pending(&store, &mut doc, &file);
++        let target = dir.path().join(&file);
++        fs::write(&target, b"first\nbase\n").unwrap();
++        let next = store
++            .merge_offline(&tx, vec![(file.clone(), Some(fs::read(&target).unwrap()))])
++            .unwrap();
++        assert!(!next.offline.is_empty());
++        fs::write(&target, b"second\nfirst\nbase\n").unwrap();
++        let receipt = tx.receipt.unwrap();
++        fs::write(store.dir.join("receipts-v1"), &receipt.key[..12]).unwrap();
++        drop(store);
++        let recovered = Store::open(dir.path()).unwrap();
++        let snapshot = fs::read(recovered.dir.join("doc")).unwrap();
++        assert_eq!(
++            fs::read_to_string(&target).unwrap(),
++            "second\nfirst\nbase\nremote\n"
++        );
++        assert!(recovered.accepted(&receipt).unwrap());
++        drop(recovered);
++        let reopened = Store::open(dir.path()).unwrap();
++        assert_eq!(snapshot, fs::read(reopened.dir.join("doc")).unwrap());
++        assert_eq!(
++            fs::metadata(reopened.dir.join("receipts-v1"))
++                .unwrap()
++                .len(),
++            64
++        );
++    }
++
++    #[test]
++    fn deletion_tombstone_protects_later_recreation() {
++        let (dir, store, mut doc, file) = project();
++        doc.remove_file(&file);
++        let tx = pending(&store, &mut doc, &file);
++        let target = dir.path().join(&file);
++        fs::rename(&target, store.dir.join(&tx.stage).join("0")).unwrap();
++        fs::write(&target, b"new").unwrap();
++        drop(store);
++        let _recovered = Store::open(dir.path()).unwrap();
++        assert_eq!(fs::read(target).unwrap(), b"new");
++    }
++
++    #[test]
++    fn exclusive_writer_and_corrupt_pending_transaction() {
++        let (dir, store, mut doc, file) = project();
++        assert!(Store::open(dir.path()).is_err());
++        doc.update_text("edit", &file);
++        let _tx = pending(&store, &mut doc, &file);
++        fs::write(store.dir.join("pending-v1"), b"truncated").unwrap();
++        drop(store);
++        assert!(Store::open(dir.path()).is_err());
++        assert_eq!(fs::read_to_string(dir.path().join(file)).unwrap(), "base\n");
++    }
++}
+diff --git a/crates/teamtype/src/editor_connection.rs b/crates/teamtype/src/editor_connection.rs
+index 56aa224..ac0a96d 100644
+--- a/crates/teamtype/src/editor_connection.rs
++++ b/crates/teamtype/src/editor_connection.rs
+@@ -175,6 +175,9 @@ impl EditorConnection {
+                 uri,
+                 revision,
+                 delta,
++                base_hash,
++                disk_reload,
++                ..
+             } => {
+                 debug!(
+                     "Handling RevDelta from editor: revision {:#?}, delta {:#?}",
+@@ -207,8 +210,8 @@ impl EditorConnection {
+                     delta: delta.clone(),
+                 };
+
+-                let Ok((delta_for_crdt, rev_deltas_for_editor)) =
+-                    ot_server.apply_editor_operation(rev_delta)
++                let Ok((delta_for_crdt, rev_deltas_for_editor)) = ot_server
++                    .apply_editor_operation_checked(rev_delta, base_hash.as_deref(), *disk_reload)
+                 else {
+                     return Err(EditorProtocolMessageError {
+                         code: -1,
+@@ -240,6 +243,13 @@ impl EditorConnection {
+                     messages_to_editor,
+                 ))
+             }
++            EditorProtocolMessageFromEditor::ReplaceOnce { .. } => {
++                Err(EditorProtocolMessageError {
++                    code: -1,
++                    message: "replaceOnce requires a durable request".into(),
++                    data: None,
++                })
++            }
+             EditorProtocolMessageFromEditor::Cursor { uri, ranges } => {
+                 let uri = FileUri::try_from(uri.clone()).map_err(anyhow_err_to_protocol_err)?;
+                 let absolute_path = uri.to_absolute_path();
+@@ -343,6 +353,10 @@ mod tests {
+             editor_connection.message_from_editor(&EditorProtocolMessageFromEditor::Edit {
+                 uri: format!("file://{}", file.display()),
+                 revision: 0,
++                operation_id: None,
++                base_hash: None,
++                disk_reload: false,
++                save_empty: false,
+                 delta: ed_delta_single((0, 3), (0, 3), "y"),
+             });
+         let (inside_message, messages_to_editor) = result.unwrap();
+diff --git a/crates/teamtype/src/editor_protocol.rs b/crates/teamtype/src/editor_protocol.rs
+index 6db043b..dc15d7a 100644
+--- a/crates/teamtype/src/editor_protocol.rs
++++ b/crates/teamtype/src/editor_protocol.rs
+@@ -79,6 +79,11 @@ impl IncomingMessage {
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(tag = "method", content = "params", rename_all = "camelCase")]
+ pub enum EditorProtocolMessageToEditor {
++    SaveEmpty {
++        uri: DocumentUri,
++        #[serde(rename = "operationId")]
++        operation_id: String,
++    },
+     Edit {
+         uri: DocumentUri,
+         revision: usize,
+@@ -127,6 +132,25 @@ pub enum EditorProtocolMessageFromEditor {
+         uri: DocumentUri,
+         revision: usize,
+         delta: EditorTextDelta,
++        #[serde(
++            default,
++            rename = "operationId",
++            skip_serializing_if = "Option::is_none"
++        )]
++        operation_id: Option<String>,
++        #[serde(default, rename = "baseHash", skip_serializing_if = "Option::is_none")]
++        base_hash: Option<String>,
++        #[serde(default, rename = "diskReload")]
++        disk_reload: bool,
++        #[serde(default, rename = "saveEmpty")]
++        save_empty: bool,
++    },
++    ReplaceOnce {
++        uri: DocumentUri,
++        #[serde(rename = "operationId")]
++        operation_id: String,
++        old_text: String,
++        new_text: String,
+     },
+     Cursor {
+         uri: DocumentUri,
+diff --git a/crates/teamtype/src/history.rs b/crates/teamtype/src/history.rs
+new file mode 100644
+index 0000000..fb927ab
+--- /dev/null
++++ b/crates/teamtype/src/history.rs
+@@ -0,0 +1,159 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++//! Teamtype 0.9.3 writes one Automerge snapshot followed by change chunks.
++//! Applying all changes at once expands the entire tail into individual ops.
++use std::io::{Read, Take};
++
++use anyhow::{Context, Result, ensure};
++use automerge::{AutoCommit, Change};
++
++// A single change is indivisible. Keep it on its own if it exceeds a budget.
++const BATCH_OPS: usize = 384 * 1024;
++const BATCH_BYTES: usize = 1024 * 1024;
++const BATCH_CHANGES: usize = 256;
++
++// Read only the framing defined in automerge 0.8 storage/chunk.rs. The library
++// still decodes and validates the snapshot and every individual change.
++fn chunk<R: Read>(input: &mut Take<R>) -> Result<Vec<u8>> {
++    let mut frame = vec![0; 9];
++    input
++        .read_exact(&mut frame)
++        .context("short Automerge header")?;
++    ensure!(
++        frame[..4] == [0x85, 0x6f, 0x4a, 0x83],
++        "invalid Automerge header"
++    );
++    let mut len = 0u64;
++    for shift in (0..=63).step_by(7) {
++        let mut byte = [0];
++        input.read_exact(&mut byte)?;
++        let b = byte[0];
++        ensure!(shift < 63 || b <= 1, "overflow in Automerge chunk length");
++        frame.push(b);
++        len |= u64::from(b & 127) << shift;
++        if b & 128 == 0 {
++            break;
++        }
++    }
++    ensure!(len <= input.limit(), "truncated Automerge chunk");
++    let start = frame.len();
++    let size = usize::try_from(len)?;
++    frame.try_reserve_exact(size)?;
++    frame.resize(start + size, 0);
++    input.read_exact(&mut frame[start..])?;
++    Ok(frame)
++}
++
++pub(crate) fn load(reader: impl Read, len: u64) -> Result<AutoCommit> {
++    let mut input = reader.take(len);
++    let first = chunk(&mut input)?;
++    ensure!(first[8] == 0, "expected a Teamtype snapshot");
++    let mut doc = AutoCommit::load(&first)?;
++    drop(first);
++    let replayed = apply(&mut doc, input)?;
++    if replayed >= BATCH_OPS {
++        // Applying many changes fragments Automerge's in-memory columns.
++        // Drop that representation before allocating a compact one. Nothing
++        // on disk is replaced until the actor has reconciled offline edits.
++        let heads = doc.get_heads();
++        let bytes = doc.save();
++        drop(doc);
++        doc = AutoCommit::load(&bytes)?;
++        ensure!(
++            heads == doc.get_heads(),
++            "history changed during compaction"
++        );
++    }
++    Ok(doc)
++}
++
++pub(crate) fn replay(doc: &mut AutoCommit, bytes: &[u8]) -> Result<()> {
++    apply(doc, bytes.take(bytes.len() as u64))?;
++    Ok(())
++}
++
++fn apply<R: Read>(doc: &mut AutoCommit, mut input: Take<R>) -> Result<usize> {
++    let mut batch = Vec::new();
++    let mut total = 0usize;
++    let (mut ops, mut bytes) = (0usize, 0usize);
++    while input.limit() != 0 {
++        let frame = chunk(&mut input)?;
++        let change = Change::try_from(frame.as_slice())?;
++        // Change::try_from parses the columns but leaves the checksum to its caller.
++        // For a compressed change the checksum also covers the uncompressed form.
++        ensure!(
++            change.hash().0[..4] == frame[4..8],
++            "bad Automerge change checksum"
++        );
++        drop(frame);
++        let size = change.raw_bytes().len();
++        if !batch.is_empty()
++            && (ops.saturating_add(change.len()) > BATCH_OPS
++                || bytes.saturating_add(size) > BATCH_BYTES
++                || batch.len() >= BATCH_CHANGES)
++        {
++            doc.apply_changes(std::mem::take(&mut batch))?;
++            ops = 0;
++            bytes = 0;
++        }
++        ops += change.len();
++        total = total.saturating_add(change.len());
++        bytes += size;
++        batch.push(change);
++    }
++    if !batch.is_empty() {
++        doc.apply_changes(batch)?;
++    }
++    ensure!(
++        doc.get_missing_deps(&[]).is_empty(),
++        "incomplete Teamtype history"
++    );
++    Ok(total)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use automerge::{ROOT, ReadDoc, transaction::Transactable};
++
++    #[test]
++    fn batched_replay_preserves_heads_and_concurrent_edits() {
++        let mut original = AutoCommit::new();
++        original.put(ROOT, "first", "start").unwrap();
++        let mut stream = original.save();
++        let mut other = original.fork();
++        for i in 0..BATCH_CHANGES + 2 {
++            original.put(ROOT, "number", i as u64).unwrap();
++            stream.extend(original.save_incremental());
++        }
++        other.put(ROOT, "second", "offline".repeat(1000)).unwrap();
++        let mut change = other.get_last_local_change().unwrap();
++        stream.extend_from_slice(&change.bytes());
++        let mut expected = AutoCommit::load(&stream).unwrap();
++        let mut restored = load(stream.as_slice(), stream.len() as u64).unwrap();
++        assert_eq!(expected.get_heads(), restored.get_heads());
++        assert_eq!(restored.get_heads().len(), 2);
++        assert_eq!(
++            restored.get(ROOT, "second").unwrap(),
++            other.get(ROOT, "second").unwrap()
++        );
++        assert_eq!(restored.stats().num_changes, expected.stats().num_changes);
++    }
++
++    #[test]
++    fn corrupt_history_never_loads_as_a_shorter_document() {
++        let mut doc = AutoCommit::new();
++        doc.put(ROOT, "x", 1).unwrap();
++        let mut data = doc.save();
++        let offset = data.len();
++        doc.put(ROOT, "x", 2).unwrap();
++        data.extend(doc.save_incremental());
++        for n in [0, 8, offset + 1, offset + 9, data.len() - 1] {
++            assert!(load(&data[..n], n as u64).is_err());
++        }
++        data[offset + 4] ^= 1;
++        assert!(load(data.as_slice(), data.len() as u64).is_err());
++        data.truncate(offset + 9);
++        data.extend_from_slice(&[255; 10]);
++        assert!(load(data.as_slice(), data.len() as u64).is_err());
++    }
++}
+diff --git a/crates/teamtype/src/lib.rs b/crates/teamtype/src/lib.rs
+index 141022a..6ef2c75 100644
+--- a/crates/teamtype/src/lib.rs
++++ b/crates/teamtype/src/lib.rs
+@@ -9,9 +9,11 @@
+ pub mod config;
+ pub mod daemon;
+ pub mod document;
++mod durable;
+ pub mod editor;
+ pub mod editor_connection;
+ pub mod editor_protocol;
++mod history;
+ pub mod jsonrpc_forwarder;
+ pub mod logging;
+ pub mod ot;
+diff --git a/crates/teamtype/src/main.rs b/crates/teamtype/src/main.rs
+index eb749b4..22e0390 100644
+--- a/crates/teamtype/src/main.rs
++++ b/crates/teamtype/src/main.rs
+@@ -70,7 +70,7 @@ async fn main() -> Result<()> {
+     // will go away but the remote networking connections would stay up! This is a fundamental issue
+     // with the daemon module and merits refactoring so the long running socket and network
+     // listeners properly listen to the mpsc channel or receive and process a cancellation token.
+-    let _handle = match cli.command {
++    let handle = match cli.command {
+         Commands::Client => return run_client(directory.clone()).await,
+         Commands::Join { .. } => {
+             let join_config = parse_join_config(cli.command, directory.clone()).await?;
+@@ -83,12 +83,12 @@ async fn main() -> Result<()> {
+     }?;
+
+     trap_shutdown().await;
+-
+-    Ok(())
++    handle.document_handle.shutdown().await
+ }
+
+ async fn run_daemon(app_config: AppConfig, init_doc: bool) -> Result<Daemon> {
+-    let persist = !config::has_git_remote(&app_config.base_dir);
++    let persist = env::var("TEAMTYPE_PERSIST").as_deref() == Ok("1")
++        || !config::has_git_remote(&app_config.base_dir);
+     if !persist {
+         // TODO: drop .teamtype/doc here? Would that be rude?
+         info!(
+diff --git a/crates/teamtype/src/ot.rs b/crates/teamtype/src/ot.rs
+index 204693c..46d294c 100644
+--- a/crates/teamtype/src/ot.rs
++++ b/crates/teamtype/src/ot.rs
+@@ -8,6 +8,7 @@
+
+ use anyhow::{Context, Result};
+ use operational_transform::OperationSeq;
++use sha2::{Digest, Sha256};
+ use tracing::{debug, warn};
+
+ use crate::types::{EditorTextDelta, RevisionedEditorTextDelta, RevisionedTextDelta, TextDelta};
+@@ -69,7 +70,8 @@ use crate::types::{EditorTextDelta, RevisionedEditorTextDelta, RevisionedTextDel
+ pub struct OTServer {
+     editor_revision: usize,
+     daemon_revision: usize,
+-    /// "Source of truth" operations.
++    /// Only the test assertions need an unbounded transcript.
++    #[cfg(test)]
+     operations: Vec<OperationSeq>,
+     /// Operations that we have sent to the editor, but we're not sure whether it has
+     /// accepted them. We have to keep them around until we know for sure, so that we
+@@ -97,6 +99,7 @@ impl OTServer {
+     /// Called when the CRDT world makes a change to the document.
+     pub fn apply_crdt_change(&mut self, delta: &TextDelta) -> Result<RevisionedEditorTextDelta> {
+         // We can apply the change immediately.
++        #[cfg(test)]
+         self.operations.push(delta.clone().into());
+         self.editor_queue.push(delta.clone().into());
+         self.daemon_revision += 1;
+@@ -118,14 +121,25 @@ impl OTServer {
+         &mut self,
+         rev_editor_delta: RevisionedEditorTextDelta,
+     ) -> Result<(TextDelta, Vec<RevisionedEditorTextDelta>)> {
+-        let daemon_revision = rev_editor_delta.revision;
+-        self.editor_revision += 1;
++        self.apply_editor_operation_checked(rev_editor_delta, None, false)
++    }
+
++    pub(crate) fn apply_editor_operation_checked(
++        &mut self,
++        rev_editor_delta: RevisionedEditorTextDelta,
++        base_hash: Option<&str>,
++        disk_reload: bool,
++    ) -> Result<(TextDelta, Vec<RevisionedEditorTextDelta>)> {
++        let daemon_revision = rev_editor_delta.revision;
+         let mut op_seq: OperationSeq;
+
+-        assert!(
++        anyhow::ensure!(
+             daemon_revision <= self.daemon_revision,
+-            "This must not happen, editor has seen a daemon revision from the future."
++            "unknown daemon revision"
++        );
++        anyhow::ensure!(
++            rev_editor_delta.delta.0.len() <= 1,
++            "unsupported multi-operation edit"
+         );
+
+         // The operation might apply to an older daemon revision.
+@@ -134,9 +148,9 @@ impl OTServer {
+         // But we at least we know that the editor has seen all daemon operations until
+         // daemon_revision. So we can remove them from the editor queue.
+         let daemon_operations_to_transform = self.daemon_revision - daemon_revision;
+-        assert!(
++        anyhow::ensure!(
+             self.editor_queue.len() >= daemon_operations_to_transform,
+-            "Whoopsie, we don't have enough operations cached. Was this already processed?"
++            "expired daemon revision"
+         );
+         let seen_operations = self.editor_queue.len() - daemon_operations_to_transform;
+         debug!(
+@@ -149,25 +163,49 @@ impl OTServer {
+                 daemon_operations_to_transform
+             );
+         }
+-        let confirmed_queue = self.editor_queue.drain(..seen_operations);
++        let confirmed_queue = &self.editor_queue[..seen_operations];
++        let mut confirmed = self.last_confirmed_editor_content.clone();
+         for confirmed_editor_op in confirmed_queue {
+             debug!(
+                 "Applying confirmed operation {:#?} to last confirmed editor content {:?}",
+                 &confirmed_editor_op, &self.last_confirmed_editor_content
+             );
+-            self.last_confirmed_editor_content = Self::force_apply(
+-                &self.last_confirmed_editor_content,
+-                confirmed_editor_op.clone(),
++            confirmed = Self::force_apply(&confirmed, confirmed_editor_op.clone());
++        }
++        if let Some(expected) = base_hash {
++            anyhow::ensure!(
++                format!("{:x}", Sha256::digest(confirmed.as_bytes())) == expected,
++                "editor has a different base document"
+             );
+         }
+         let rev_delta = RevisionedTextDelta::try_from_rev_ed_delta(
+             rev_editor_delta,
+-            &self.last_confirmed_editor_content,
++            &confirmed,
+         )
+         .context(
+             "The edit received from the editor has a range that doesn't fit the current content",
+         )?;
+         op_seq = rev_delta.delta.into();
++        self.editor_queue.drain(..seen_operations);
++        self.editor_revision += 1;
++        self.last_confirmed_editor_content = confirmed;
++
++        // VS Code can notify a clean disk reload before receiving the daemon's
++        // edit notification. Only acknowledge an exact prefix of this editor's
++        // outstanding operations, never a dirty edit or an undo/redo event.
++        if disk_reload && base_hash.is_some() && !self.editor_queue.is_empty() {
++            let observed = Self::force_apply(&self.last_confirmed_editor_content, op_seq.clone());
++            let mut projected = self.last_confirmed_editor_content.clone();
++            for i in 0..self.editor_queue.len() {
++                projected = Self::force_apply(&projected, self.editor_queue[i].clone());
++                if projected == observed {
++                    self.last_confirmed_editor_content = observed;
++                    // The client still expects one revision per notification.
++                    self.editor_queue[..=i].fill(OperationSeq::default());
++                    return Ok((TextDelta::default(), self.deltas_for_editor()));
++                }
++            }
++        }
+
+         debug!(
+             "Applying incoming editor operation {:#?} to last confirmed editor content {:?}",
+@@ -176,6 +214,7 @@ impl OTServer {
+         self.last_confirmed_editor_content =
+             Self::force_apply(&self.last_confirmed_editor_content, op_seq.clone());
+         (op_seq, self.editor_queue) = transform_through_operations(op_seq, &self.editor_queue);
++        #[cfg(test)]
+         self.operations.push(op_seq.clone());
+         self.current_content = Self::force_apply(&self.current_content, op_seq.clone());
+
+@@ -282,6 +321,29 @@ mod tests {
+     mod ot_server_public_interface {
+         use super::*;
+
++        #[test]
++        fn clean_reload_acknowledges_queue_but_typing_keeps_both_insertions() {
++            for reload in [false, true] {
++                let mut ot = OTServer::new("a".into());
++                ot.apply_crdt_change(&insert(1, "x")).unwrap();
++                let edit = rev_ed_delta_single(0, (0, 1), (0, 1), "x");
++                assert!(
++                    ot.apply_editor_operation_checked(edit.clone(), Some("stale"), reload)
++                        .is_err()
++                );
++                let base = format!("{:x}", Sha256::digest(b"a"));
++                let (change, answers) = ot
++                    .apply_editor_operation_checked(edit, Some(&base), reload)
++                    .unwrap();
++                assert_eq!(answers[0].revision, 1);
++                assert_eq!(
++                    change.apply_to("ax").unwrap(),
++                    if reload { "ax" } else { "axx" }
++                );
++                assert_eq!(answers[0].delta.0.is_empty(), reload);
++            }
++        }
++
+         #[traced_test]
+         #[test]
+         fn routes_operations_through_server() {
+diff --git a/crates/teamtype/src/sandbox.rs b/crates/teamtype/src/sandbox.rs
+index a987a1b..9fbc988 100644
+--- a/crates/teamtype/src/sandbox.rs
++++ b/crates/teamtype/src/sandbox.rs
+@@ -186,7 +186,10 @@ pub fn ignored(app_config: &AppConfig, absolute_file_path: &Path) -> Result<bool
+         .contains(&canonical_file_path))
+ }
+
+-fn check_inside_base_dir_and_canonicalize(base_dir: &Path, path: &Path) -> Result<PathBuf> {
++pub(crate) fn check_inside_base_dir_and_canonicalize(
++    base_dir: &Path,
++    path: &Path,
++) -> Result<PathBuf> {
+     let canonical_base_dir = absolute_and_canonicalized(base_dir)?;
+     let canonical_path = absolute_and_canonicalized(path)?;
+
+diff --git a/crates/teamtype/src/watcher.rs b/crates/teamtype/src/watcher.rs
+index 0569089..0f161d0 100644
+--- a/crates/teamtype/src/watcher.rs
++++ b/crates/teamtype/src/watcher.rs
+@@ -35,6 +35,7 @@ pub enum WatcherEventType {
+     Created,
+     Removed,
+     Changed,
++    Rescan,
+ }
+
+ struct PendingEvent {
+@@ -59,9 +60,8 @@ impl Watcher {
+         let (tx, rx) = mpsc::channel(1);
+         let mut watcher = notify::recommended_watcher(move |res: NotifyResult<Event>| {
+             executor::block_on(async {
+-                tx.send(res)
+-                    .await
+-                    .expect("Unable to send over mpsc channel from file watcher");
++                // Dropping the watcher on shutdown can race the final file event.
++                let _ = tx.send(res).await;
+             });
+         })
+         .expect("Could not construct watcher");
+@@ -94,15 +94,25 @@ impl Watcher {
+                     // Remove triggered pending event.
+                     self.pending_events.remove(&file_path);
+
+-                    self.event_tx.send(WatcherEvent{
++                    if self.event_tx.send(WatcherEvent{
+                         file_path,
+                         event_type,
+-                    }).await.expect("Channel closed");
++                    }).await.is_err() {return;}
+                 }
+                 event = self.notify_receiver.recv() => {
+                     // TODO: Better errors?
+-                    let event = event.unwrap().unwrap();
++                    let Some(event)=event else {return};
++                    let event=event.expect("file watcher failed");
++                    // A commit generates several private writes. Avoid walking
++                    // the entire project to check each one against ignore rules.
++                    let private=self.app_config.base_dir.join(".teamtype");
++                    if !event.paths.is_empty() && event.paths.iter().all(|p| p.starts_with(&private)) {continue;}
+                     match event.kind {
++                        // The first child can be written before inotify registers
++                        // the new directory. Schedule the normal filtered rescan.
++                        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => {
++                            self.add_pending(&event.paths[0], WatcherEventType::Rescan);
++                        }
+                         EventKind::Create(CreateKind::File) => {
+                             assert_eq!(event.paths.len(), 1);
+                             self.maybe_created(&event.paths[0]);
+@@ -119,8 +129,8 @@ impl Watcher {
+                             RenameMode::Both,
+                         )) => {
+                             assert_eq!(event.paths.len(), 2);
+-                            self.maybe_removed(&event.paths[0]);
+-                            self.maybe_created(&event.paths[1]);
++                            if !event.paths[0].starts_with(&private) {self.maybe_removed(&event.paths[0]);}
++                            if !event.paths[1].starts_with(&private) {self.maybe_created(&event.paths[1]);}
+                         }
+                         // MacOS doesn't give us details on moving a file, so we need to infer what
+                         // happened.
+diff --git a/vscode-plugin/src/extension.ts b/vscode-plugin/src/extension.ts
+index 8155627..7fbc694 100644
+--- a/vscode-plugin/src/extension.ts
++++ b/vscode-plugin/src/extension.ts
+@@ -8,6 +8,7 @@ import * as cp from "child_process"
+ import * as rpc from "vscode-jsonrpc/node"
+ import * as path from "path"
+ import * as fs from "fs"
++import {createHash, randomUUID} from "node:crypto"
+ var Mutex = require("async-mutex").Mutex
+
+ import {setCursor, getCursorInfo, drawCursors} from "./cursor"
+@@ -46,6 +47,10 @@ interface Edit {
+     uri: string
+     revision: number
+     delta: Delta[]
++    operationId?: string
++    baseHash?: string
++    diskReload?: boolean
++    saveEmpty?: boolean
+ }
+
+ interface Cursor {
+@@ -71,8 +76,15 @@ interface Configuration {
+ }
+
+ interface DocumentOTState {
++    document: vscode.TextDocument
+     revision: Revision
+     content: string[]
++    text: string
++    version: number
++    opening?: Promise<void>
++    acknowledged?: Promise<boolean>
++    closing?: boolean
++    lastRequest?: string
+ }
+
+ class Client {
+@@ -110,6 +122,15 @@ class Client {
+         )
+
+         this.connection.onNotification("edit", (edit) => processEditFromDaemon(this, edit))
++        this.connection.onNotification("saveEmpty", async ({uri, operationId}) => {
++            const state = this.ot_states[uri]
++            if (!state || state.lastRequest !== operationId || state.closing) return
++            const doc = state.document
++            if (doc.isClosed || doc.version !== state.version || doc.getText() !== "") return
++            try {
++                if (!await doc.save()) vscode.window.showErrorMessage(`Teamtype could not save ${uri}`)
++            } catch (e) {vscode.window.showErrorMessage(`Teamtype save failed: ${e}`)}
++        })
+         this.connection.onNotification("cursor", processCursorFromDaemon)
+
+         // Start the connection
+@@ -120,10 +141,11 @@ class Client {
+ let configurations: {[key: string]: Configuration} = {}
+ let clients: Client[] = []
+
+-// TODO: if we load from disk, this will also cause edits :-/
+ let t0 = Date.now()
+ const mutex = new Mutex()
+-let expectedContentAfterRemoteEdit: string | null = null
++// Only events from this buffer belong to its pending workspace.applyEdit.
++type Snapshot = {version: number; text: string; changes: readonly vscode.TextDocumentContentChangeEvent[]; reload: boolean}
++const applying = new WeakMap<vscode.TextDocument, Snapshot[]>()
+
+ const openType = new rpc.RequestType<{uri: string; content: string}, string, void>("open")
+ const closeType = new rpc.RequestType<{uri: string}, string, void>("close")
+@@ -234,9 +256,12 @@ export function contentAfterEdits(document: vscode.TextDocument, edits: vscode.T
+ }
+
+ async function processEditFromDaemon(client: Client, edit: Edit) {
++    const state = client.ot_states[edit.uri]
++    if (!state) return
+     try {
+         await mutex.runExclusive(async () => {
+-            let revision = client.ot_states[edit.uri].revision
++            if (client.ot_states[edit.uri] !== state || state.closing || state.opening) return
++            const revision = state.revision
+             if (edit.revision !== revision.editor) {
+                 debug(`Received edit for revision ${edit.revision} (!= ${revision.editor}), ignoring`)
+                 return
+@@ -247,33 +272,42 @@ async function processEditFromDaemon(client: Client, edit: Edit) {
+             const uri = edit.uri
+
+             const document = documentForUri(uri)
+-            if (document) {
+-                let textEdits = teamtypeDeltasToVSCodeTextEdits(document, edit.delta)
+-                expectedContentAfterRemoteEdit = contentAfterEdits(document, textEdits)
+-                let worked = await applyEdit(client, document, edit)
+-                if (worked) {
++            if (document && document === state.document) {
++                // A queued user event has already changed this buffer. The OT
++                // server will resend its operation against the new revision.
++                if (document.version !== state.version) return
++                if (!edit.delta.length) {
+                     revision.daemon += 1
+-                    // Attempt auto-save to avoid the situation where one user closes a modified
+-                    // document without saving, which will cause VS Code to undo the dirty changes.
+-                    document.save()
+-                } else {
+-                    debug("rejected an applyEdit, sending empty delta")
+-
+-                    if (expectedContentAfterRemoteEdit === null) {
+-                        // The user made an edit that resulted in the same content, we (wrongly) ignored it, and didn't
+-                        // send it to the daemon.
+-                        // We're going to accept this edge-case, but should increase the daemon revision, to simulate
+-                        // a successful application of the remote edit.
+-                        // TODO: We could even try to send out the edit again now!
+-                        debug("the case")
+-                        revision.daemon += 1
+-                    } else {
+-                        debug("the other case")
+-                        // Otherwise, send back an empty delta (TODO I don't remember why?)
+-                        let theEdit: Edit = {uri, revision: revision.daemon, delta: []}
+-                        client.connection.sendRequest(editType, theEdit)
+-                        revision.editor += 1
+-                        expectedContentAfterRemoteEdit = null
++                    return
++                }
++                let textEdits = teamtypeDeltasToVSCodeTextEdits(document, edit.delta)
++                const expected = contentAfterEdits(document, textEdits)
++                const captured: Snapshot[] = []
++                applying.set(document, captured)
++                let worked = false
++                try {
++                    const workspaceEdit = new vscode.WorkspaceEdit()
++                    workspaceEdit.set(document.uri, textEdits)
++                    worked = await vscode.workspace.applyEdit(workspaceEdit)
++                } finally {
++                    applying.delete(document)
++                    if (client.ot_states[uri]?.revision === revision) {
++                        if (worked && (document.version > state.version || document.getText() === expected)) {
++                            revision.daemon += 1
++                            // The remote operation is already in the daemon. A split
++                            // notification or concurrent typing may change the result.
++                            state.version = document.version
++                            state.text = expected
++                            state.content = expected.split(/\r?\n/)
++                            const actual = document.getText()
++                            if (actual !== expected) sendResidual(client, uri, expected, actual)
++                            saveAcknowledged(client, document, state)
++                        } else if (captured.length) {
++                            // The rejected edit was never installed. These are local events.
++                            for (const change of captured) sendLocal(client, document, change)
++                        } else {
++                            sendDelta(client, uri, [])
++                        }
+                     }
+                 }
+             } else {
+@@ -312,27 +346,6 @@ async function processCursorFromDaemon(cursor: CursorFromDaemon) {
+     }
+ }
+
+-async function applyEdit(client: Client, document: vscode.TextDocument, edit: Edit): Promise<boolean> {
+-    let edits = []
+-    for (const delta of edit.delta) {
+-        const range = teamtypeRangeToVSCodeRange(document, delta.range)
+-        let edit = new vscode.TextEdit(range, delta.replacement)
+-        debug(`Edit applied to document ${decodeURI(document.uri.toString())}`)
+-        edits.push(edit)
+-    }
+-    let workspaceEdit = new vscode.WorkspaceEdit()
+-    workspaceEdit.set(document.uri, edits)
+-    let worked = await vscode.workspace.applyEdit(workspaceEdit)
+-
+-    // TODO: Make this more efficient by replacing only the changed lines.
+-    // The challenge with that is that we need to compute how many lines are
+-    // left after the edit.
+-    if (worked) {
+-        updateContents(client, document)
+-    }
+-    return worked
+-}
+-
+ function findOrCreateClient(name: string, directory: string): Client {
+     // We re-use clients for configs with the same name and directory.
+     for (let client of clients) {
+@@ -354,19 +367,28 @@ function activateConfigForTextDocument(name: string, document: vscode.TextDocume
+     const uri = document.uri.toString()
+     debug("OPEN " + decodeURI(uri))
+     const content = document.getText()
+-    client.connection
+-        .sendRequest(openType, {uri, content})
+-        .then(() => {
+-            client.ot_states[uri] = {
+-                revision: new Revision(),
+-                content: getLines(document),
+-            }
++    const previous = client.ot_states[uri]
++    if (previous && !previous.closing) return
++    // Keep the open-time snapshot. Typing while open is in flight belongs
++    // to the following editor revisions, not to the initial document.
++    const state: DocumentOTState = {document, revision: new Revision(), content: getLines(document), text: content, version: document.version}
++    if (previous) {
++        // Queue the snapshot taken at reopen, even if the old close is still
++        // blocked on an earlier open. Later typing is queued behind this task.
++        void mutex.runExclusive(() => beginOpen(client, uri, state))
++    } else {
++        beginOpen(client, uri, state)
++    }
++}
+
+-            updateContents(client, document)
+-            debug("Successfully opened. Tracking changes.")
+-        })
+-        .catch(() => {
+-            debug("OPEN failed")
++function beginOpen(client: Client, uri: string, state: DocumentOTState) {
++    client.ot_states[uri] = state
++    state.opening = client.connection
++        .sendRequest(openType, {uri, content:state.text})
++        .then(() => {state.opening = undefined})
++        .catch((e) => {
++            if (client.ot_states[uri] === state) delete client.ot_states[uri]
++            if (!String(e).includes("is ignored")) vscode.window.showErrorMessage(`Teamtype could not open ${uri}. Changes are not syncing. ${e}`)
+         })
+ }
+
+@@ -383,6 +405,7 @@ async function processUserOpen(document: vscode.TextDocument) {
+             const directory = findMarkerDirectory(path.dirname(filename), rootMarker)
+             if (directory) {
+                 activateConfigForTextDocument(name, document, directory)
++                return
+             }
+         }
+     }
+@@ -399,74 +422,112 @@ function clientTracksDocument(client: Client, document: vscode.TextDocument): bo
+ function processUserClose(document: vscode.TextDocument) {
+     for (let client of clientsForDocument(document)) {
+         const uri = document.uri.toString()
+-        client.connection.sendRequest(closeType, {uri})
+-
+-        delete client.ot_states[uri]
++        if (client.ot_states[uri].document === document) client.ot_states[uri].closing = true
++        void mutex.runExclusive(async () => {
++            const state = client.ot_states[uri]
++            if (!state || state.document !== document) return
++            await state.opening
++            if (client.ot_states[uri] !== state) return
++            delete client.ot_states[uri]
++            void client.connection.sendRequest(closeType, {uri}).catch(e => debug(String(e)))
++        })
+     }
+ }
+
+-function isRemoteEdit(event: vscode.TextDocumentChangeEvent): boolean {
+-    let actualContent = event.document.getText()
+-    return actualContent === expectedContentAfterRemoteEdit
++function sendDelta(client: Client, uri: string, delta: Delta[], diskReload = false) {
++    const state = client.ot_states[uri]
++    const revision = state.revision
++    const request = {uri, revision: revision.daemon, delta, operationId: randomUUID(), diskReload, saveEmpty:true,
++        baseHash: createHash("sha256").update(state.text).digest("hex")}
++    state.lastRequest = request.operationId
++    const ack = client.connection.sendRequest(editType, request).then(() => true).catch((e) => {
++        vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
++        return false
++    })
++    // The daemon handles requests in order and checks the full base of each
++    // operation. A previous rejection must not disable all future saves.
++    state.acknowledged = ack
++    revision.editor += 1
++}
++
++function saveAcknowledged(client: Client, document: vscode.TextDocument, state: DocumentOTState) {
++    const version = state.version
++    const uri = document.uri.toString()
++    void (state.acknowledged ?? Promise.resolve(true)).then(async ok => {
++        if (!ok || document.isClosed || client.ot_states[uri] !== state || document.version !== version) return
++        if (document.isDirty === false || !state.text) return
++        if (!await document.save()) vscode.window.showErrorMessage(`Teamtype could not save ${uri}`)
++    }).catch(e => vscode.window.showErrorMessage(`Teamtype save failed: ${e}`))
++}
++
++function sendLocal(client: Client, document: vscode.TextDocument, change: Snapshot) {
++    const uri = document.uri.toString()
++    const state = client.ot_states[uri]
++    if (change.version <= state.version) return
++    if (change.reload || change.version !== state.version + 1) {
++        sendResidual(client, uri, state.text, change.text, change.reload)
++    } else {
++        // VS Code supplies multi-cursor ranges in descending offset order.
++        for (const edit of change.changes) {
++            sendDelta(client, uri, [vsCodeChangeToTeamtypeDelta(state.content, edit)])
++            if (change.changes.length > 1) {
++                state.text = state.text.slice(0, edit.rangeOffset) + edit.text + state.text.slice(edit.rangeOffset + edit.rangeLength)
++            }
++        }
++    }
++    state.version = change.version
++    state.text = change.text
++    state.content = change.text.split(/\r?\n/)
++    saveAcknowledged(client, document, state)
++}
++
++function sendResidual(client: Client, uri: string, before: string, after: string, reload = false) {
++    const a = Array.from(before)
++    const b = Array.from(after)
++    let start = 0
++    while (start < a.length && a[start] === b[start]) start++
++    let end = a.length, next = b.length
++    while (end > start && next > start && a[end - 1] === b[next - 1]) {end--; next--}
++    const position = (n: number) => {
++        const lines = a.slice(0, n).join("").split("\n")
++        return {line: lines.length - 1, character: Array.from(lines[lines.length - 1]).length}
++    }
++    if (start !== end || start !== next) {
++        sendDelta(client, uri, [{range: {start: position(start), end: position(end)}, replacement: b.slice(start, next).join("")}], reload)
++    }
++    client.ot_states[uri].text = after
++    client.ot_states[uri].content = after.split(/\r?\n/)
+ }
+
+-// NOTE: We might get multiple events per document.version,
+-// as the _state_ of the document might change (like isDirty).
+ function processUserEdit(event: vscode.TextDocumentChangeEvent) {
+-    if (isRemoteEdit(event)) {
+-        expectedContentAfterRemoteEdit = null
+-        debug("Ignoring remote event (we have caused it)")
++    if (!event.contentChanges.length) return
++    const document = event.document
++    const active = clientsForDocument(document)
++    if (!active.length) return
++    const text = document.getText()
++    // VS Code can report the first keystroke before flipping isDirty. Only
++    // treat a clean event as a potential reload if the disk already matches.
++    let reload = false
++    if (!applying.has(document) && document.isDirty === false && event.reason === undefined && document.uri.scheme === "file") {
++        try {
++            reload = fs.readFileSync(document.fileName, "utf8") === text
++        } catch { /* A missing file is not a reload. */ }
++    }
++    const change = {version: document.version, text, changes: event.contentChanges, reload}
++    const pending = applying.get(document)
++    if (pending) {
++        pending.push(change)
+         return
+     }
+-
+-    for (let client of clientsForDocument(event.document)) {
+-        mutex
+-            .runExclusive(() => {
+-                let document = event.document
+-
+-                // For some reason we get multiple events per edit caused by us.
+-                // Let's actively skip the empty ones to make debugging output below less noisy.
+-                if (event.contentChanges.length == 0) {
+-                    if (document.isDirty == false) {
+-                        debug("Ignoring empty docChange. (probably saving...)")
+-                    }
+-                    return
+-                }
+-
+-                const uri = document.uri.toString()
+-
+-                let revision = client.ot_states[uri].revision
+-
+-                let edits = vsCodeChangeEventToTeamtypeEdits(client, event)
+-
+-                for (const theEdit of edits) {
+-                    // interestingly this seems to block when it can't send
+-                    client.connection.sendRequest(editType, theEdit).catch((e) => {
+-                        vscode.window.showErrorMessage(
+-                            `Error while sending edit to Teamtype daemon: ${e}. This is probably a bug in the VS Code plugin.`,
+-                        )
+-                    })
+-                    revision.editor += 1
+-
+-                    debug(`sent edit for dR ${revision.daemon} (having edR ${revision.editor})`)
+-                }
+-
+-                // TODO: Make this more efficient by replacing only the changed lines.
+-                // The challenge with that is that we need to compute how many lines are
+-                // left after the edit.
+-                updateContents(client, document)
+-
+-                // Attempt auto-save to avoid the situation where one user closes a modified
+-                // document without saving, which will cause VS Code to undo the dirty changes.
+-                // If the document is empty, don't save - this will trigger a
+-                // "The content of the file is newer." warning.
+-                if (document.getText() !== "") {
+-                    document.save()
+-                }
+-            })
+-            .catch((e: Error) => {
+-                vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
+-            })
++    for (const client of active) {
++        mutex.runExclusive(async () => {
++            const state = client.ot_states[document.uri.toString()]
++            if (!state || state.document !== document) return
++            await state.opening
++            if (client.ot_states[document.uri.toString()] === state) sendLocal(client, document, change)
++        }).catch((e: Error) => {
++            vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
++        })
+     }
+ }
+
+@@ -481,24 +542,6 @@ function processSelection(event: vscode.TextEditorSelectionChangeEvent) {
+     }
+ }
+
+-function vsCodeChangeEventToTeamtypeEdits(client: Client, event: vscode.TextDocumentChangeEvent): Edit[] {
+-    let document = event.document
+-    let uri = document.uri.toString()
+-
+-    let ot_state = client.ot_states[uri]
+-    let revision = ot_state.revision
+-
+-    let content = ot_state.content
+-    let edits = []
+-
+-    for (const change of event.contentChanges) {
+-        let delta = vsCodeChangeToTeamtypeDelta(content, change)
+-        let theEdit: Edit = {uri, revision: revision.daemon, delta: [delta]}
+-        edits.push(theEdit)
+-    }
+-    return edits
+-}
+-
+ function vsCodeChangeToTeamtypeDelta(content: string[], change: vscode.TextDocumentContentChangeEvent): Delta {
+     return {
+         range: vsCodeRangeToTeamtypeRange(content, change.range),
+@@ -541,10 +584,6 @@ function die(text: string): never {
+     throw new Error(text)
+ }
+
+-function updateContents(client: Client, document: vscode.TextDocument) {
+-    client.ot_states[document.uri.toString()].content = getLines(document)
+-}
+-
+ function getLines(document: vscode.TextDocument): string[] {
+     let lines = new Array(document.lineCount)
+     for (let line = 0; line < document.lineCount; line++) {

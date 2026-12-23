@@ -1,0 +1,8 @@
+[Unit]
+Description=Combined memory budget for Teamtype share projects
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=5G
+MemoryMax=6G
+MemorySwapMax=4G

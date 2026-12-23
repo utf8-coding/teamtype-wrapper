@@ -5,8 +5,14 @@
 | 角色 | 运行环境 | 入口 |
 | --- | --- | --- |
 | 服务器管理员 | Linux + systemd + root | [`deploy/bootstrap`](https://github.com/utf8-coding/teamtype-wrapper/blob/main/deploy/bootstrap) · [管理员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/admin.md) |
-| 成员 | Linux、macOS、Windows WSL | [`deploy/install-teamtype`](https://github.com/utf8-coding/teamtype-wrapper/blob/main/deploy/install-teamtype) · [成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md) |
+| 成员 | Linux x86-64、ARM64、Windows WSL | [`deploy/install-teamtype`](https://github.com/utf8-coding/teamtype-wrapper/blob/main/deploy/install-teamtype) · [成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md) |
 | Agent | 已同步的本地目录 | [`teamtype-edit` 技能](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/SKILL.md) · [编辑指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/edit.md) |
+
+## Linux 预览版 v0.1.2_beta
+
+从[发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载对应架构的 `tar.gz`，解压后让 Agent 按包内的 `AGENTS.md` 安装。解压后可直接运行 `./teamtype --version`。现有成员可以继续使用官方 0.9.3 和原来的 VS Code 扩展。
+
+此版本采用 [utf8-coding/teamtype](https://github.com/utf8-coding/teamtype) 的 Linux 分支。AI 参与了本次修改，主要改进是防止重启时重复导入同一次编辑、降低历史加载时的内存峰值，并支持脚本按操作 ID 重试。[构建和恢复说明](durable/README.md)列出了升级和回退步骤。
 
 ## 安装
 
@@ -24,7 +30,7 @@ ssh-keygen -t ed25519 -f ./tt-admin
 curl -fsSL https://github.com/utf8-coding/teamtype-wrapper/archive/refs/heads/main.tar.gz | tar xz && sudo bash teamtype-wrapper-main/deploy/bootstrap ./tt-admin.pub
 ```
 
-也可以先 `git clone https://github.com/utf8-coding/teamtype-wrapper.git`，再执行 `sudo bash teamtype-wrapper/deploy/bootstrap ./tt-admin.pub`。脚本支持 x86-64 和 ARM64 Linux，首次部署会下载并校验官方预编译包，配置 `tt` 管理账号、项目服务模板和每日自动更新。项目存放在 `/home/tt/teamtype_share/`，新项目模板包含忽略规则（`.vscode/`、`.latex-build/` 等）和空目录清理脚本 `tt-prune.sh`。
+也可以先 `git clone https://github.com/utf8-coding/teamtype-wrapper.git`，再执行 `sudo bash teamtype-wrapper/deploy/bootstrap ./tt-admin.pub`。脚本支持 x86-64 和 ARM64 Linux，首次部署会下载并校验 `utf8-coding/teamtype` 的 Linux 预编译包，配置 `tt` 管理账号、项目服务模板和每日自动更新。项目存放在 `/home/tt/teamtype_share/`，新项目模板包含忽略规则（`.vscode/`、`.latex-build/` 等）和空目录清理脚本 `tt-prune.sh`。
 
 SSH 连接配置、项目管理命令和自动更新维护见[管理员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/admin.md)。
 
@@ -36,7 +42,7 @@ SSH 连接配置、项目管理命令和自动更新维护见[管理员指南](h
 curl -fsSL https://raw.githubusercontent.com/utf8-coding/teamtype-wrapper/main/deploy/install-teamtype | sudo bash
 ```
 
-脚本会校验官方 Teamtype `0.9.3` 预编译包，默认安装到 `/usr/local/bin/teamtype`，支持 x86-64 和 ARM64 的 Linux 与 macOS。安装后运行 `teamtype --version` 核对版本。
+脚本会校验 `utf8-coding/teamtype` 的 `0.1.2_beta` 预编译包，默认安装到 `/usr/local/bin/teamtype`，支持 x86-64 和 ARM64 Linux。安装后运行 `teamtype --version` 核对版本。
 
 在 VS Code 里协同编辑还需要安装 Teamtype 扩展 `teamtype.teamtype`。在运行 `teamtype join` 的同一环境（本机、WSL 或 VS Code Remote 的远端）的扩展面板里搜索 Teamtype 安装，或在对应环境执行：
 
@@ -73,7 +79,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.9.3<br/>VS Code 另装 teamtype 扩展"]
+    install["安装 Teamtype 0.1.2_beta<br/>沿用现有 VS Code 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]
@@ -160,7 +166,7 @@ flowchart TB
 
     peer_code["共享码 *.peer<br/>peer=&lt;PEER_ADDRESS&gt;"]
 
-    subgraph member["成员电脑（Linux / macOS / WSL）"]
+    subgraph member["成员电脑（Linux / WSL）"]
         local_project["&lt;PROJECT_DIR&gt;/<br/>论文副本 · .teamtype/config"]
         local_sync["teamtype join<br/>常驻同步进程"]
         vscode["VS Code + teamtype 扩展"]

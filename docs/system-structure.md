@@ -38,7 +38,7 @@ flowchart TB
 
     peer_code["共享码 *.peer<br/>peer=&lt;PEER_ADDRESS&gt;"]
 
-    subgraph member["成员电脑（Linux / macOS / WSL）"]
+    subgraph member["成员电脑（Linux / WSL）"]
         local_project["&lt;PROJECT_DIR&gt;/<br/>论文副本 · .teamtype/config"]
         local_sync["teamtype join<br/>常驻同步进程"]
         vscode["VS Code + teamtype 扩展"]
