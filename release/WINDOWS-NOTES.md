@@ -14,4 +14,4 @@ Windows x64 用户可以直接在 PowerShell 里运行 Teamtype，用原来的�
 - 中文、空格和 `#` 可以出现在项目文件名中。程序记住每个编辑器打开文件时的地址，让远端修改回到相应的标签页。
 - 保留 Linux Beta 的重启恢复和分批加载历史功能。程序重启时会先完成中断的写入，再同步离线修改。
 
-[Windows 程序和源码](https://github.com/utf8-coding/teamtype-windows/releases/tag/v0.1.3_canary)已在 Wine 10 下与 Linux 节点互测。Windows 实机验证仍待完成。Linux 和 WSL 用户继续使用 [v0.1.2_beta](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)。
+[Windows 程序](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.3_canary)来自 [utf8coding-fix 的 windows-canary 分支](https://github.com/utf8-coding/utf8coding-fix/tree/windows-canary)，已在 Wine 10 下与 Linux 节点互测。Windows 实机验证仍待完成。Linux 和 WSL 用户继续使用 [v0.1.2_beta](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)。

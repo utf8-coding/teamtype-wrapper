@@ -10,7 +10,7 @@
 
 ## Windows x64 预览版 v0.1.3_canary
 
-下载 [Windows 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)，让 Agent 按包内的 `AGENTS.md` 安装，并更新 [teamtype-edit 技能](skill/teamtype-edit)。可在 PowerShell 中直接运行 `teamtype join`，沿用原共享码和 VS Code 扩展。程序来自 [teamtype-windows](https://github.com/utf8-coding/teamtype-windows)，Windows 适配代码由 AI 编写。
+下载 [Windows 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)，让 Agent 按包内的 `AGENTS.md` 安装，并更新 [teamtype-edit 技能](skill/teamtype-edit)。可在 PowerShell 中直接运行 `teamtype join`，沿用原共享码和 VS Code 扩展。程序来自 [utf8coding-fix 的 windows-canary 分支](https://github.com/utf8-coding/utf8coding-fix/tree/windows-canary)，Windows 适配代码由 AI 编写。
 
 ## Linux 预览版 v0.1.2_beta
 
