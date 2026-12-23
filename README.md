@@ -5,8 +5,12 @@
 | 角色 | 运行环境 | 入口 |
 | --- | --- | --- |
 | 服务器管理员 | Linux + systemd + root | [`deploy/bootstrap`](https://github.com/utf8-coding/teamtype-wrapper/blob/main/deploy/bootstrap) · [管理员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/admin.md) |
-| 成员 | Linux x86-64、ARM64、Windows WSL | [`deploy/install-teamtype`](https://github.com/utf8-coding/teamtype-wrapper/blob/main/deploy/install-teamtype) · [成员指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/user.md) |
+| 成员 | Linux x86-64、ARM64、Windows x64、WSL | [Linux 安装脚本](deploy/install-teamtype) · [成员指南](skill/teamtype-edit/references/user.md) |
 | Agent | 已同步的本地目录 | [`teamtype-edit` 技能](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/SKILL.md) · [编辑指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/edit.md) |
+
+## Windows x64 预览版 v0.1.3_canary
+
+下载 [Windows 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)，让 Agent 按包内的 `AGENTS.md` 安装，并更新 [teamtype-edit 技能](skill/teamtype-edit)。可在 PowerShell 中直接运行 `teamtype join`，沿用原共享码和 VS Code 扩展。程序来自 [teamtype-windows](https://github.com/utf8-coding/teamtype-windows)，Windows 适配代码由 AI 编写。
 
 ## Linux 预览版 v0.1.2_beta
 

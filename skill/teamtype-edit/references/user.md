@@ -19,7 +19,7 @@ flowchart LR
 
 从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/utf8coding-fix` 安装到 `/usr/local/bin/teamtype`。
 
-用 `teamtype --version` 核对版本。Windows 用户在 WSL 内安装 Linux 版，把本地同步目录放在 WSL 的 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
+在 Windows x64 上，从 [Canary 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)下载运行包，在同步目录之外解压，让 Agent 按 `AGENTS.md` 安装。用 PowerShell 运行 `teamtype --version` 核对版本。若使用 WSL，请在 WSL 内安装 Linux 版，并把项目放在 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
 
 ```sh
 code --install-extension teamtype.teamtype
@@ -28,6 +28,8 @@ code --install-extension teamtype.teamtype
 装好后执行 `Developer: Reload Window`，并确保扩展进程的 `PATH` 能找到 `teamtype`。扩展只负责启动 `teamtype client` 连接本地 daemon，后台仍需运行 `teamtype join`。
 
 ## 加入项目
+
+在 Windows PowerShell 中，进入新项目的空目录，创建 `.teamtype` 文件夹，将共享码文件复制到 `.teamtype\config`。用 `teamtype join` 启动同步，等文件出现后再打开 VS Code。已有副本可在原目录直接运行 `teamtype join`。以下 Shell 命令适用于 Linux 和 WSL。
 
 `project_dir` 是用户选定的空目录，`peer_file` 是收到的共享码文件。文件内容是完整的一行 `peer=...`。
 

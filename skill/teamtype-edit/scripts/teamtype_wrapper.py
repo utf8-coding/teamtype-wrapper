@@ -10,8 +10,9 @@ import selectors
 import stat
 import subprocess
 import sys
+import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 
@@ -32,27 +33,42 @@ def _root(root):
     candidates = [cwd] if root is not None else [cwd, *cwd.parents]
     for candidate in candidates:
         marker = candidate / ".teamtype"
-        if not marker.is_symlink() and marker.is_dir():
+        if not marker.is_symlink() and marker.is_dir() and not (
+                os.name == 'nt' and marker.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
             return candidate
     raise TeamtypeError("workspace_not_found", "Set --root to a Teamtype workspace.")
 
 
+def _windows_read(root, pp):
+    resolved_root = root.resolve(strict=True)
+    current = resolved_root
+    for name in pp.parts:
+        reserved = os.path.isreserved(name) if hasattr(os.path, 'isreserved') else Path(name).is_reserved()
+        if name.casefold() in INTERNAL or ':' in name or name.endswith((' ', '.')) or reserved:
+            raise TeamtypeError('invalid_path', 'Choose a regular project file.')
+        current /= name
+        info = current.lstat()
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise TeamtypeError('invalid_path', 'Links and junctions are not project files.')
+    resolved = current.resolve(strict=True)
+    parts = resolved.relative_to(resolved_root).parts
+    if not stat.S_ISREG(info.st_mode) or any(name.casefold() in INTERNAL for name in parts):
+        raise TeamtypeError('invalid_path', 'Choose an existing regular project file.')
+    with resolved.open('rb') as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise TeamtypeError('invalid_path', 'The file changed while opening it.')
+        return stream.read(MAX_TEXT + 1)
+
+
 def _read(root, path):
     pp = Path(path)
-    if pp.is_absolute() or not pp.parts or any(p == ".." or p in INTERNAL for p in pp.parts):
+    if pp.anchor or not pp.parts or any(p == ".." or p in INTERNAL for p in pp.parts):
         raise TeamtypeError("invalid_path", "Use a relative file path inside the Teamtype workspace.")
     try:
-        with ExitStack() as stack:
-            folder = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-            stack.callback(os.close, folder)
-            for part in pp.parts[:-1]:
-                folder = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=folder)
-                stack.callback(os.close, folder)
-            fd = os.open(pp.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-            with os.fdopen(fd, "rb") as stream:
-                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                    raise TeamtypeError("invalid_path", "Choose an existing regular file.")
-                data = stream.read(MAX_TEXT + 1)
+        if os.name == 'nt':
+            data = _windows_read(root, pp)
+        else:
+            data = _unix_read(root, pp)
     except (OSError, ValueError) as exc:
         raise TeamtypeError("unreadable_file", str(exc)) from exc
     if len(data) > MAX_TEXT or b"\0" in data:
@@ -61,6 +77,20 @@ def _read(root, path):
         return data.decode("utf-8"), (root / pp).as_uri()
     except UnicodeDecodeError as exc:
         raise TeamtypeError("unsupported_text", "Expected a UTF-8 text file.") from exc
+
+
+def _unix_read(root, pp):
+    with ExitStack() as stack:
+        folder = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        stack.callback(os.close, folder)
+        for part in pp.parts[:-1]:
+            folder = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=folder)
+            stack.callback(os.close, folder)
+        fd = os.open(pp.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise TeamtypeError("invalid_path", "Choose an existing regular file.")
+            return stream.read(MAX_TEXT + 1)
 
 
 def read_file(path, *, root=None):
@@ -125,7 +155,7 @@ class Editor:
             if header_end > 8192 or (header_end < 0 and len(self.inbox) > 8192):
                 raise TeamtypeError("protocol_error", "Invalid Teamtype response header.")
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or not self.reader.select(remaining):
+            if remaining <= 0 or (self.reader is not None and not self.reader.select(remaining)):
                 raise TeamtypeError("timeout", "Teamtype request timed out.")
             chunk = os.read(self.process.stdout.fileno(), 65536)
             if not chunk:
@@ -155,6 +185,17 @@ class Editor:
                               "params": {"uri": self.uri, **params}}).encode()
         frame = f"Content-Length: {len(payload)}\r\n\r\n".encode() + payload
         deadline = time.monotonic() + self.timeout
+        if self.reader is None:
+            # Windows select() only accepts sockets. Closing the local client interrupts
+            # blocked pipe reads and writes without stopping the project daemon.
+            timer = threading.Timer(self.timeout, self.process.kill)
+            timer.start()
+            try:
+                self.process.stdin.write(frame)
+                self.process.stdin.flush()
+                return self._response(deadline, method, request_id)
+            finally:
+                timer.cancel()
         with selectors.DefaultSelector() as writer:
             fd = self.process.stdin.fileno()
             writer.register(fd, selectors.EVENT_WRITE)
@@ -164,6 +205,9 @@ class Editor:
                 if remaining <= 0 or not writer.select(remaining):
                     raise TeamtypeError("timeout", "Could not send Teamtype request within the timeout.")
                 view = view[os.write(fd, view[:4096]):]
+        return self._response(deadline, method, request_id)
+
+    def _response(self, deadline, method, request_id):
         while True:
             message = self._receive(deadline)
             if message.get("id") == request_id:
@@ -240,18 +284,20 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8, 
     if not _lf_text(content):
         raise TeamtypeError("unsupported_text", "Editing requires LF line endings.")
     socket_path = workspace / ".teamtype" / "socket"
-    if socket_path.is_symlink() or not socket_path.is_socket():
+    ready = socket_path.is_file() if os.name == 'nt' else socket_path.is_socket()
+    if socket_path.is_symlink() or not ready:
         raise TeamtypeError("daemon_unavailable", "Start teamtype join in the local workspace first.")
     teamtype = teamtype or _teamtype_binary()
     version = subprocess.run([teamtype, "--version"], cwd=workspace, check=True,
                              capture_output=True, text=True, timeout=timeout)
-    if not re.match(r"^teamtype (?:0\.9\.3|0\.1\.\d+(?:_beta)?)(?:\s|$)", version.stdout):
-        raise TeamtypeError("unsupported_version", "Expected Teamtype 0.9.3 or the 0.1 Linux fork.")
+    if not re.match(r"^teamtype (?:0\.9\.3|0\.1\.\d+(?:_beta|_canary)?)(?:\s|$)", version.stdout):
+        raise TeamtypeError("unsupported_version", "Expected Teamtype 0.9.3 or the 0.1 fork.")
     with subprocess.Popen([teamtype, "client"], cwd=workspace, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
-        os.set_blocking(process.stdin.fileno(), False)
-        with selectors.DefaultSelector() as reader:
-            reader.register(process.stdout, selectors.EVENT_READ)
+        with (nullcontext() if os.name == 'nt' else selectors.DefaultSelector()) as reader:
+            if reader is not None:
+                os.set_blocking(process.stdin.fileno(), False)
+                reader.register(process.stdout, selectors.EVENT_READ)
             editor = Editor(process, reader, uri, content, timeout)
             opened = False
             try:
@@ -277,6 +323,9 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8, 
 
 
 def main():
+    if os.name == 'nt':
+        sys.stdin.reconfigure(encoding='utf-8-sig')
+        sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, help="Teamtype workspace root")
     parser.add_argument("--teamtype", help="Teamtype executable (defaults to the bundled Linux binary or PATH)")
