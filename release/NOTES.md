@@ -1,13 +1,15 @@
-# v0.1.2_beta · Linux 解压运行包
+这次把 Teamtype 程序也打进了压缩包。解压后，把目录交给 Agent 就能安装，省去了单独下载程序和配置路径的步骤。
 
-上一个版本 `v0.1.1` 发布的是 `teamtype-edit` 技能。这次提供可直接运行的 Linux 程序。按 `uname -m` 选择 `x86_64` 或 `aarch64` 的 `tar.gz`，解压到同步目录外，让 Agent 按 `AGENTS.md` 安装。也可以直接运行 `./teamtype --version` 检查程序。
+### 这次改了什么
 
-每个包只包含对应架构的 `teamtype`、Agent 安装说明、忽略规则模板、许可证和校验清单。源码和完整技能在本仓库。GitHub 自动生成的 Source code 是源码归档，安装时请选择名称以 `teamtype-wrapper-` 开头的运行包。
+- **修复重启后同一段文字出现两次的问题。** 旧版收到一段文字后，可能已经更新了文件，却还没保存编辑历史就退出了。重启时，它会把这段文字当成一次新的离线输入。本版先保存编辑记录，再更新文件。重启时先完成上次中断的写入，再同步你离线期间的修改。
+- **降低打开老项目时的内存峰值。** 程序会分批读取历史，定期保存快照。在同一份测试历史上，首次启动的内存峰值从 1,294 MiB 降至 341 MiB，耗时从 4.31 秒增至 6.55 秒。保存快照后再启动只用了 1.02 秒。[查看测试条件和数据](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.2_beta)。
+- **Agent 断线后可以重试同一次编辑。** 新版 `teamtype-edit` 支持给修改指定 `operation_id`。如果 Agent 提交后没收到回复，用相同 ID 和参数在原项目重试，已经写入的内容只会出现一次。
 
-本版采用 [utf8-coding/teamtype v0.1.2_beta](https://github.com/utf8-coding/teamtype/releases/tag/v0.1.2_beta)，降低加载长编辑历史时的内存峰值，修复重启后重复导入编辑的问题，并支持带操作 ID 的脚本重试。AI 参与了本次开发。
+### 下载和安装
 
-## 从 v0.1.1 或 Teamtype 0.9.3 迁移
+按 `uname -m` 的结果选择 [Linux x86-64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.2_beta/teamtype-wrapper-v0.1.2_beta-linux-x86_64.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.2_beta/teamtype-wrapper-v0.1.2_beta-linux-aarch64.tar.gz)。解压后，给 Agent 发这句话就行。
 
-- 只装过技能的用户可以保留技能，按包内说明安装程序。需要 Agent 调用新程序编辑时，请同步更新[技能脚本](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.2_beta/skill/teamtype-edit)。
-- 已有同步副本的用户先停止本地进程，备份项目及 `.teamtype`，替换原路径的可执行文件，再在原目录运行 `teamtype join`。保留共享码、历史、忽略规则和原有 VS Code 扩展，无需重新加入。
-- 只升级服务器时，官方 0.9.3 客户端可继续使用。管理员还需更新 `teamtype-update-check`，随后逐个重启项目。[服务器升级和回退说明](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.2_beta/durable)包含可选的内存总量限制。
+> 请按解压目录里的 AGENTS.md 安装 Teamtype，并把 teamtype-edit 技能更新到最新版。
+
+**已经在用 Teamtype？** 停止本机的同步进程，替换原来的 `teamtype`，再按原命令启动。项目目录、共享码和 VS Code 扩展都可以沿用。如果你装过 `v0.1.1` 的技能包，推荐一起更新 [teamtype-edit](https://github.com/utf8-coding/teamtype-wrapper/tree/main/skill/teamtype-edit)，让 Agent 识别新版程序并使用断线重试。

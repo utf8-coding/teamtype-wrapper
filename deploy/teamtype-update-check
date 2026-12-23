@@ -20,8 +20,8 @@ from urllib.request import Request, urlopen
 
 
 TEAMTYPE = Path('/usr/local/bin/teamtype')
-RELEASES = 'https://api.github.com/repos/utf8-coding/teamtype/releases?per_page=100'
-RELEASE_DOWNLOAD = 'https://github.com/utf8-coding/teamtype/releases/download'
+RELEASES = 'https://api.github.com/repos/utf8-coding/utf8coding-fix/releases?per_page=100'
+RELEASE_DOWNLOAD = 'https://github.com/utf8-coding/utf8coding-fix/releases/download'
 VERSION = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)(_beta)?')
 SERVICE = re.compile(r'teamtype-share@([a-z][a-z0-9-]{0,31})\.service')
 ADDRESS = re.compile(rb'[0-9a-f]{64}#[0-9a-f]{64}')

@@ -78,7 +78,7 @@ python3 durable/editor-smoke.py /path/to/VSCode-linux-x64/code
 
 ## 从旧版升级服务器
 
-旧版 `v0.1.1` 发布的是 Agent 技能。`v0.1.2_beta` 提供 Linux 运行包，仓库的安装脚本和自动更新均使用 [utf8-coding/teamtype](https://github.com/utf8-coding/teamtype/releases/tag/v0.1.2_beta)。现有成员可以继续使用官方 0.9.3 和现有 VS Code 扩展。
+旧版 `v0.1.1` 发布的是 Agent 技能。`v0.1.2_beta` 提供 Linux 运行包，仓库的安装脚本和自动更新均使用 [utf8-coding/utf8coding-fix](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.2_beta)。现有成员可以继续使用官方 0.9.3 和现有 VS Code 扩展。
 
 在服务器上保留 `/usr/local/bin/teamtype` 和原更新脚本的备份。以 root 身份在本仓库根目录执行以下命令。`deploy/install-teamtype` 在替换前校验下载包和版本。已有进程继续运行，直至管理员逐个重启服务。
 

@@ -40,7 +40,7 @@ scratch=$(mktemp -d "$bin_dir/.teamtype-install.XXXXXXXX")
 trap 'rm -f -- "$scratch/archive.tar.gz" "$scratch/teamtype"; rmdir -- "$scratch"' EXIT
 
 curl -fsSL --connect-timeout 10 --max-time 120 \
-    "https://github.com/utf8-coding/teamtype/releases/download/v$version/teamtype-$asset.tar.gz" \
+    "https://github.com/utf8-coding/utf8coding-fix/releases/download/v$version/teamtype-$asset.tar.gz" \
     -o "$scratch/archive.tar.gz"
 (cd -- "$scratch" && printf '%s  archive.tar.gz\n' "$digest" | "${checksum[@]}" -c)
 tar -xOzf "$scratch/archive.tar.gz" teamtype > "$scratch/teamtype"

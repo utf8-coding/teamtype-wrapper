@@ -29,7 +29,7 @@ index b34e71c..2edd605 100644
   "time",
   "tokio",
 diff --git a/Cargo.toml b/Cargo.toml
-index b8e3b9f..d9927e3 100644
+index b8e3b9f..3186e14 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -11,14 +11,14 @@ resolver = "3"
@@ -45,23 +45,25 @@ index b8e3b9f..d9927e3 100644
  ]
  homepage = "https://teamtype.github.io/teamtype/"
 -repository = "https://github.com/teamtype/teamtype"
-+repository = "https://github.com/utf8-coding/teamtype"
++repository = "https://github.com/utf8-coding/utf8coding-fix"
  license = "AGPL-3.0-or-later"
  edition = "2024"
  rust-version = "1.89.0"
 diff --git a/README.md b/README.md
-index 6901c40..ca7955e 100644
+index 6901c40..9b81346 100644
 --- a/README.md
 +++ b/README.md
-@@ -8,6 +8,14 @@ SPDX-License-Identifier: CC-BY-SA-4.0
+@@ -8,6 +8,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
  <img src="https://raw.githubusercontent.com/teamtype/teamtype-design/refs/heads/main/logo/regular/on-light.svg" width="250px">
 
-+## Linux Beta · utf8-coding/teamtype
++## utf8coding-fix · Teamtype 0.9.3 的 Linux 修复版
 +
-+This AI-modified fork of [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3) saves edits before sharing them, recovers interrupted writes without replaying an insertion as a new edit, and reduces memory spikes when opening long histories. Clients can also retry a keyed edit without applying it twice.
++旧版有时会在重启后把同一段文字插入两次。接收端已经改了工作文件，编辑历史还没保存就退出，重启时会把这段文字当作一次新的离线输入。这个版本先把操作写入磁盘，再更新工作文件和通知其他节点。重启时先恢复未完成的写入，再读取真正的离线修改。
 +
-+Download the [Linux x86-64 or ARM64 release](https://github.com/utf8-coding/teamtype/releases/tag/v0.1.2_beta). Stop the daemon, back up the project including `.teamtype`, replace the `teamtype` executable, and restart with the same command. Existing join addresses and the official VS Code extension still work. The original authors retain credit and the AGPL-3.0-or-later license applies.
++程序还会分批加载历史，定期保存快照。脚本可以带上操作 ID，在丢失响应后重试。详见 [Linux x86-64 / ARM64 下载、实测数据和迁移说明](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.2_beta)。
++
++本分支基于 [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3)，修复代码由 AI 编写。保留上游作者署名，沿用 AGPL-3.0-or-later 许可。以下是上游项目的原始说明。
 +
 +## Upstream documentation
 +
@@ -70,23 +72,43 @@ index 6901c40..ca7955e 100644
  For complete end-user documentation see the [Teamtype Documentation][docs] site.
 diff --git a/RELEASE_NOTES.md b/RELEASE_NOTES.md
 new file mode 100644
-index 0000000..202176a
+index 0000000..92a782a
 --- /dev/null
 +++ b/RELEASE_NOTES.md
-@@ -0,0 +1,13 @@
-+# Teamtype v0.1.2_beta · Linux
+@@ -0,0 +1,33 @@
++基于 [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3)。这次修复了重启后同一段文字出现两次的问题，降低了打开长历史项目时的内存峰值，还让脚本能在断线后安全重试。
 +
-+This fork of Teamtype 0.9.3 keeps the upstream peer protocol. AI-assisted changes add durable edits, crash recovery, lower startup memory use on long histories, and optional retry IDs for scripts. The source includes editor fixes. The existing official VS Code extension remains compatible.
++### 为什么只输入一次，重启后却出现两份？
 +
-+## Upgrade from Teamtype 0.9.3 or the previous wrapper release
++我们用两台机器复现了这个问题。甲输入一行，乙收到后已经把它写进文件，但还没把这次编辑保存到 `.teamtype/doc` 就退出了。乙重启时发现文件里多了一行，把它当作一次新的离线输入。两端重新连接后，原来的编辑和这次新输入都生效，同一行就出现了两次。
 +
-+1. Choose the `x86_64` or `aarch64` Linux archive for `uname -m`. Verify the download against `SHA256SUMS`.
-+2. Stop `share` or `join` in the project. Back up the project, including the hidden `.teamtype` directory.
-+3. Replace the executable at the existing path and check that `teamtype --version` reports `0.1.2_beta`. Start it with the same command in the same directory.
++本版在发送本地修改前先把它保存到磁盘。收到远端修改时，也会先记下原始操作和要写入的内容，再替换工作文件。即使进程在中途被强制结束，下次启动也能接着完成原来的编辑，然后再读取离线期间的修改。
 +
-+Keep the existing history, key and join address. Members can keep using their existing clients. For servers managed by teamtype-wrapper, upgrade the update checker to the matching Beta to follow this fork. The optional systemd memory budget requires a separate configuration change.
++**哪台机器重启后会出现重复，就优先升级哪台。** 发起共享的 `share` 和加入项目的 `join` 都适用。程序按操作记录恢复，所以两个人各自写下的相同文字仍会保留两份。
 +
-+For rollback, stop the new daemon cleanly. If `.teamtype/pending-v1` remains, let this version finish recovery first. Restore the previous executable and restart with the current project files. New retry IDs are local to the accepting daemon. Existing independently generated changes are preserved.
++### 老项目启动时能省多少内存？
++
++程序改为分批读取历史，每累计 1 MiB 增量或 512 次提交就保存一次完整快照。编辑量小时，第一笔修改满 10 分钟也会保存。下次启动可以直接读取快照，编辑历史仍然完整。
++
++我们在 Linux x86-64 上连续替换了 24 次 64 KiB 文本，用同一份历史测量启动表现。基准是已修复重复插入、尚未优化内存的版本。
++
++| 启动条件 | 进程内存峰值 | 启动耗时 |
++| --- | ---: | ---: |
++| 优化前 | 1,293.6 MiB | 4.31 秒 |
++| 本版首次加载相同历史 | 340.9 MiB | 6.55 秒 |
++| 本版保存快照后再次启动 | 186.2 MiB | 1.02 秒 |
++
++这次测试中，首次启动峰值降低约 74%，耗时增加 2.24 秒。保存快照后，下一次启动更快。
++
++### 脚本提交后没收到回复，能再发一次吗？
++
++可以。首次提交时给 `edit` 或 `replaceOnce` 指定 `operationId`。断线后，用相同 ID 和参数向原节点的同一项目重试。上次已经执行成功，程序就返回 `already_applied`，跳过这次写入。同一 ID 搭配不同参数会被拒绝。
++
++### 下载和升级
++
++根据 `uname -m` 选择 [Linux x86-64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.2_beta/teamtype-x86_64-unknown-linux-musl.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.2_beta/teamtype-aarch64-unknown-linux-musl.tar.gz)。停止 `share` 或 `join`，替换原路径的 `teamtype`，然后在原目录按原命令启动。共享码、项目历史和 VS Code 扩展都可以沿用。
++
++使用 Agent 的用户可以直接下载 [Wrapper 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)。推荐同步更新 [teamtype-edit 技能](https://github.com/utf8-coding/teamtype-wrapper/tree/main/skill/teamtype-edit)，以便识别新版程序并使用操作 ID 重试。
 diff --git a/crates/teamtype/Cargo.toml b/crates/teamtype/Cargo.toml
 index e8ffd8f..3e3d8fe 100644
 --- a/crates/teamtype/Cargo.toml

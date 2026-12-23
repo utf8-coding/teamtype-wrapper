@@ -17,7 +17,7 @@ flowchart LR
 
 ## 安装 Teamtype
 
-从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/teamtype` 安装到 `/usr/local/bin/teamtype`。
+从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/utf8coding-fix` 安装到 `/usr/local/bin/teamtype`。
 
 用 `teamtype --version` 核对版本。Windows 用户在 WSL 内安装 Linux 版，把本地同步目录放在 WSL 的 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
 

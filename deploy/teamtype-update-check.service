@@ -1,5 +1,5 @@
 [Unit]
-Description=Install Linux releases from utf8-coding/teamtype
+Description=Install Linux releases from utf8-coding/utf8coding-fix
 Wants=network-online.target
 After=network-online.target
 
