@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.1.2_beta<br/>沿用现有 VS Code 扩展"]
+    install["安装 Linux Beta 或 Windows Alpha<br/>沿用现有 VS Code 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]

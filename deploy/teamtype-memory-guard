@@ -185,7 +185,8 @@ def user_systemctl(tt, *args, timeout=3):
 
 
 def service_for_process(process, share_root, tt_uid):
-    if process['uid'] != tt_uid:
+    # Match ExecStart in teamtype-share@.service. A client may use the same cwd.
+    if process['uid'] != tt_uid or process['cmdline'].split()[1:2] != ['share']:
         return None
     try:
         cwd = Path(process['cwd']).resolve()

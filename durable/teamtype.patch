@@ -1,27 +1,103 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index b34e71c..2edd605 100644
+index b34e71c..4d69dff 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1265,7 +1265,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+@@ -2,6 +2,20 @@
+ # It is not intended for manual editing.
+ version = 4
+
++[[package]]
++name = "acto"
++version = "0.7.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "13f9a80c177eba54ec3ae155ab4f22eebbe05736ab54290f163386a18b5ced50"
++dependencies = [
++ "parking_lot",
++ "pin-project-lite",
++ "rustc_version",
++ "smol_str 0.1.24",
++ "tokio",
++ "tracing",
++]
++
+ [[package]]
+ name = "adler2"
+ version = "2.0.1"
+@@ -432,7 +446,7 @@ dependencies = [
+  "rustc-hash",
+  "serde",
+  "sha2 0.11.1",
+- "smol_str",
++ "smol_str 0.3.7",
+  "thiserror 2.0.21",
+  "tinyvec",
+  "tracing",
+@@ -1265,7 +1279,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
  [[package]]
  name = "e2e-tests"
 -version = "0.9.3"
-+version = "0.1.2-beta"
++version = "0.1.4-beta"
  dependencies = [
   "anyhow",
   "async-trait",
-@@ -4637,7 +4637,7 @@ dependencies = [
+@@ -2328,6 +2342,7 @@ dependencies = [
+  "strum",
+  "stun-rs",
+  "surge-ping",
++ "swarm-discovery",
+  "thiserror 2.0.21",
+  "time",
+  "tokio",
+@@ -4331,6 +4346,12 @@ version = "1.16.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
+
++[[package]]
++name = "smol_str"
++version = "0.1.24"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fad6c857cbab2627dcf01ec85a623ca4e7dcb5691cbaa3d7fb7653671f0d09c9"
++
+ [[package]]
+ name = "smol_str"
+ version = "0.3.7"
+@@ -4533,6 +4554,21 @@ dependencies = [
+  "tracing",
+ ]
+
++[[package]]
++name = "swarm-discovery"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d3a95032b94c1dc318f55e0b130e3d2176cda022310a65c3df0092764ea69562"
++dependencies = [
++ "acto",
++ "anyhow",
++ "hickory-proto",
++ "rand 0.8.8",
++ "socket2 0.5.10",
++ "tokio",
++ "tracing",
++]
++
+ [[package]]
+ name = "syn"
+ version = "1.0.109"
+@@ -4637,7 +4673,7 @@ dependencies = [
 
  [[package]]
  name = "teamtype"
 -version = "0.9.3"
-+version = "0.1.2-beta"
++version = "0.1.4-beta"
  dependencies = [
   "anyhow",
   "async-trait",
-@@ -4665,6 +4665,7 @@ dependencies = [
+@@ -4663,8 +4699,10 @@ dependencies = [
+  "regex",
+  "ropey",
   "rust-ini",
++ "rustix",
   "serde",
   "serde_json",
 + "sha2 0.10.9",
@@ -29,7 +105,7 @@ index b34e71c..2edd605 100644
   "time",
   "tokio",
 diff --git a/Cargo.toml b/Cargo.toml
-index b8e3b9f..3186e14 100644
+index b8e3b9f..ac66d63 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -11,14 +11,14 @@ resolver = "3"
@@ -37,7 +113,7 @@ index b8e3b9f..3186e14 100644
 
  [workspace.package]
 -version = "0.9.3"
-+version = "0.1.2-beta"
++version = "0.1.4-beta"
  authors = [
      "Moritz Neeb <nt4u@kpvn.de>",
      "blinry <mail@blinry.org>",
@@ -50,18 +126,23 @@ index b8e3b9f..3186e14 100644
  edition = "2024"
  rust-version = "1.89.0"
 diff --git a/README.md b/README.md
-index 6901c40..9b81346 100644
+index 6901c40..49fb251 100644
 --- a/README.md
 +++ b/README.md
-@@ -8,6 +8,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
+@@ -8,6 +8,21 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
  <img src="https://raw.githubusercontent.com/teamtype/teamtype-design/refs/heads/main/logo/regular/on-light.svg" width="250px">
 
-+## utf8coding-fix · Teamtype 0.9.3 的 Linux 修复版
++## utf8coding-fix · Teamtype 0.9.3 修复版
++
++| 平台 | 下载 | 源码分支 |
++| --- | --- | --- |
++| Linux x86-64 / ARM64 | [v0.1.4_beta](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.4_beta) | [linux-beta](https://github.com/utf8-coding/utf8coding-fix/tree/linux-beta) |
++| Windows x64 | [v0.1.5_alpha](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.5_alpha) | [windows-canary](https://github.com/utf8-coding/utf8coding-fix/tree/windows-canary) |
 +
 +旧版有时会在重启后把同一段文字插入两次。接收端已经改了工作文件，编辑历史还没保存就退出，重启时会把这段文字当作一次新的离线输入。这个版本先把操作写入磁盘，再更新工作文件和通知其他节点。重启时先恢复未完成的写入，再读取真正的离线修改。
 +
-+程序还会分批加载历史，定期保存快照。脚本可以带上操作 ID，在丢失响应后重试。详见 [Linux x86-64 / ARM64 下载、实测数据和迁移说明](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.2_beta)。
++本版修复了快速输入时后台退出、远端编辑被发回以及文件名含特殊字符时同步错误等问题。已有项目可以在断网时启动，恢复连接后继续同步。详见[更新说明](RELEASE_NOTES.md)和[测试记录](https://github.com/utf8-coding/teamtype-wrapper/blob/v0.1.4_beta/durable/TEST-RESULTS.md)。
 +
 +本分支基于 [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3)，修复代码由 AI 编写。保留上游作者署名，沿用 AGPL-3.0-or-later 许可。以下是上游项目的原始说明。
 +
@@ -72,48 +153,37 @@ index 6901c40..9b81346 100644
  For complete end-user documentation see the [Teamtype Documentation][docs] site.
 diff --git a/RELEASE_NOTES.md b/RELEASE_NOTES.md
 new file mode 100644
-index 0000000..92a782a
+index 0000000..67b2a34
 --- /dev/null
 +++ b/RELEASE_NOTES.md
-@@ -0,0 +1,33 @@
-+基于 [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3)。这次修复了重启后同一段文字出现两次的问题，降低了打开长历史项目时的内存峰值，还让脚本能在断线后安全重试。
+@@ -0,0 +1,13 @@
++Linux Beta 支持 x86-64 和 ARM64，基于 [Teamtype 0.9.3](https://github.com/teamtype/teamtype/tree/v0.9.3)。现有共享码、项目和 VS Code 扩展可以继续用。
 +
-+### 为什么只输入一次，重启后却出现两份？
++### 这次修了什么
 +
-+我们用两台机器复现了这个问题。甲输入一行，乙收到后已经把它写进文件，但还没把这次编辑保存到 `.teamtype/doc` 就退出了。乙重启时发现文件里多了一行，把它当作一次新的离线输入。两端重新连接后，原来的编辑和这次新输入都生效，同一行就出现了两次。
-+
-+本版在发送本地修改前先把它保存到磁盘。收到远端修改时，也会先记下原始操作和要写入的内容，再替换工作文件。即使进程在中途被强制结束，下次启动也能接着完成原来的编辑，然后再读取离线期间的修改。
-+
-+**哪台机器重启后会出现重复，就优先升级哪台。** 发起共享的 `share` 和加入项目的 `join` 都适用。程序按操作记录恢复，所以两个人各自写下的相同文字仍会保留两份。
-+
-+### 老项目启动时能省多少内存？
-+
-+程序改为分批读取历史，每累计 1 MiB 增量或 512 次提交就保存一次完整快照。编辑量小时，第一笔修改满 10 分钟也会保存。下次启动可以直接读取快照，编辑历史仍然完整。
-+
-+我们在 Linux x86-64 上连续替换了 24 次 64 KiB 文本，用同一份历史测量启动表现。基准是已修复重复插入、尚未优化内存的版本。
-+
-+| 启动条件 | 进程内存峰值 | 启动耗时 |
-+| --- | ---: | ---: |
-+| 优化前 | 1,293.6 MiB | 4.31 秒 |
-+| 本版首次加载相同历史 | 340.9 MiB | 6.55 秒 |
-+| 本版保存快照后再次启动 | 186.2 MiB | 1.02 秒 |
-+
-+这次测试中，首次启动峰值降低约 74%，耗时增加 2.24 秒。保存快照后，下一次启动更快。
-+
-+### 脚本提交后没收到回复，能再发一次吗？
-+
-+可以。首次提交时给 `edit` 或 `replaceOnce` 指定 `operationId`。断线后，用相同 ID 和参数向原节点的同一项目重试。上次已经执行成功，程序就返回 `already_applied`，跳过这次写入。同一 ID 搭配不同参数会被拒绝。
++- **减少重复输入。** 文件在 VS Code 中打开时，后台先保存编辑历史，再由编辑器保存文件。这样能避免编辑器先从磁盘读到远端修改，又把同一笔修改发回去。也修复了快速输入时后台退出、文件名含 `#` 等字符时远端修改发错位置的问题。
++- **恢复中断的编辑。** 如果连续收到两笔修改，编辑器只保存了第一笔，后台会根据已确认的保存版本合并离线修改。两人独立输入相同文字时，保留两笔操作。若保存记录和中间文件都已丢失，仍可能出现重复，详见[测试记录](https://github.com/utf8-coding/teamtype-wrapper/blob/v0.1.4_beta/durable/TEST-RESULTS.md)。
++- **断线后继续编辑。** 首次加入失败会自动重试。已有本地历史的项目可以离线启动，恢复网络后会尝试上次连接成功的地址。默认支持局域网发现。
 +
 +### 下载和升级
 +
-+根据 `uname -m` 选择 [Linux x86-64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.2_beta/teamtype-x86_64-unknown-linux-musl.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.2_beta/teamtype-aarch64-unknown-linux-musl.tar.gz)。停止 `share` 或 `join`，替换原路径的 `teamtype`，然后在原目录按原命令启动。共享码、项目历史和 VS Code 扩展都可以沿用。
++按 `uname -m` 选择 [Linux x86-64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.4_beta/teamtype-x86_64-unknown-linux-musl.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/utf8coding-fix/releases/download/v0.1.4_beta/teamtype-aarch64-unknown-linux-musl.tar.gz)。在运行 `share` 或 `join` 的机器上停止同步，替换原路径的 `teamtype`，再按原命令启动。遇到 VS Code 编辑问题时，请更新编辑器实际连接的那台机器上的程序。
 +
-+使用 Agent 的用户可以直接下载 [Wrapper 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)。推荐同步更新 [teamtype-edit 技能](https://github.com/utf8-coding/teamtype-wrapper/tree/main/skill/teamtype-edit)，以便识别新版程序并使用操作 ID 重试。
++使用 Agent 的用户可以下载 [Wrapper 运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.4_beta)，推荐同时更新 [teamtype-edit 技能](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.4_beta/skill/teamtype-edit)。
 diff --git a/crates/teamtype/Cargo.toml b/crates/teamtype/Cargo.toml
-index e8ffd8f..3e3d8fe 100644
+index e8ffd8f..bf3bb5d 100644
 --- a/crates/teamtype/Cargo.toml
 +++ b/crates/teamtype/Cargo.toml
-@@ -76,6 +76,7 @@ rand = "0.8"
+@@ -65,7 +65,7 @@ futures.workspace = true
+ ignore = "0.4"
+ # Iroh is currently held back to the 0.3x series while 0.9x are canary releases:
+ # https://www.iroh.computer/blog/iroh-0-90-the-canary-series
+-iroh = "0.35"
++iroh = { version = "0.35", features = ["discovery-local-network"] }
+ # We cannot bump to 0.8 because Iroh 0.35's netwatcher usage causes mismatched types on macOS.
+ magic-wormhole = "0.7"
+ microxdg = "0.2"
+@@ -76,10 +76,14 @@ rand = "0.8"
  ropey = "1"
  rust-ini = "0.21"
  serde_json.workspace = true
@@ -121,6 +191,13 @@ index e8ffd8f..3e3d8fe 100644
  tempfile.workspace = true
  tracing.workspace = true
  url = "2"
+
++[target.'cfg(target_os = "linux")'.dependencies]
++rustix = { version = "1", features = ["fs"] }
++
+ [dependencies.clap]
+ version = "4.5"
+ features = ["derive", "env"]
 diff --git a/crates/teamtype/build.rs b/crates/teamtype/build.rs
 index 8122b75..289b543 100644
 --- a/crates/teamtype/build.rs
@@ -146,7 +223,7 @@ index 8122b75..289b543 100644
      Ok(Box::leak(version.into_boxed_str()))
  }
 diff --git a/crates/teamtype/src/daemon.rs b/crates/teamtype/src/daemon.rs
-index b0bb315..3156c36 100644
+index b0bb315..c1b5fa0 100644
 --- a/crates/teamtype/src/daemon.rs
 +++ b/crates/teamtype/src/daemon.rs
 @@ -21,7 +21,6 @@ use automerge::{
@@ -191,7 +268,7 @@ index b0bb315..3156c36 100644
              Self::RandomEdit => "RandomEdit".to_string(),
              Self::ReceiveSyncMessage { .. } => "ReceiveSyncMessage".to_string(),
              Self::GenerateSyncMessage { .. } => "GenerateSyncMessage".to_string(),
-@@ -115,7 +115,9 @@ pub struct DocumentActor {
+@@ -115,7 +115,10 @@ pub struct DocumentActor {
      /// The Document is the main I/O managed resource of this actor.
      crdt_doc: Document,
      app_config: AppConfig,
@@ -199,10 +276,11 @@ index b0bb315..3156c36 100644
 +    store: Option<Store>,
 +    receipt: Option<Receipt>,
 +    empty_save: Option<EditorProtocolMessageToEditor>,
++    disconnected: Vec<EditorId>,
  }
 
  impl DocumentActor {
-@@ -130,6 +132,8 @@ impl DocumentActor {
+@@ -130,6 +133,8 @@ impl DocumentActor {
      ) -> Self {
          // If there is a persisted version in base_dir/.teamtype/doc, load it.
          // TODO: Pull out ".teamtype" string into a constant.
@@ -211,7 +289,7 @@ index b0bb315..3156c36 100644
          let persistence_file = app_config.base_dir.join(".teamtype/doc");
          let persistence_file_exists = sandbox::exists(&app_config.base_dir, &persistence_file)
              .expect("Could not check for the existence of the persistence file");
-@@ -140,9 +144,11 @@ impl DocumentActor {
+@@ -140,9 +145,11 @@ impl DocumentActor {
                  "Loading persisted CRDT document from '{}'.",
                  persistence_file.display()
              );
@@ -226,7 +304,7 @@ index b0bb315..3156c36 100644
          } else {
              Document::default()
          };
-@@ -156,7 +162,9 @@ impl DocumentActor {
+@@ -156,18 +163,93 @@ impl DocumentActor {
              ephemeral_states: HashMap::default(),
              app_config,
              crdt_doc,
@@ -234,10 +312,15 @@ index b0bb315..3156c36 100644
 +            store,
 +            receipt: None,
 +            empty_save: None,
++            disconnected: Vec::new(),
          };
 
++        if load_crdt_doc {
++            s.finish_editors();
++        }
          if persistence_file_exists && persist {
-@@ -165,9 +173,42 @@ impl DocumentActor {
+             s.read_current_content_from_dir(init);
+         } else if is_host {
              s.read_current_content_from_dir(true);
          }
 
@@ -277,10 +360,46 @@ index b0bb315..3156c36 100644
 +        let _ = self.doc_changed_ping_tx.send(());
 +    }
 +
++    fn finish_editors(&mut self) {
++        if let Some(store) = &mut self.store {
++            for path in store.editor_paths() {
++                store
++                    .finish_editor(&mut self.crdt_doc, &path)
++                    .expect("recover editor save");
++            }
++        }
++    }
++
++    fn release_file(&mut self, path: &RelativePath) {
++        if !self.owns(path) {
++            return;
++        }
++        if let Some(store) = &mut self.store {
++            store
++                .finish_editor(&mut self.crdt_doc, path)
++                .expect("finish editor save");
++        }
++        let absolute = self.absolute_path_for_file_path(path);
++        if absolute.is_file() {
++            self.file_created_or_changed(path);
++        } else if absolute.try_exists().is_ok_and(|exists| !exists) {
++            self.file_removed(path);
++        }
++        self.publish(HashSet::new());
++    }
++
++    fn disconnect(&mut self, id: EditorId) {
++        if let Some((connection, _)) = self.editor_connections.remove(&id) {
++            for path in connection.open_files() {
++                self.release_file(path);
++            }
++        }
++    }
++
      /// If any editor owns the file, it means that the daemon doesn't have ownership.
      #[must_use]
      fn owns(&self, file_path: &RelativePath) -> bool {
-@@ -204,28 +245,18 @@ impl DocumentActor {
+@@ -204,28 +286,19 @@ impl DocumentActor {
              }
              DocMessage::FromWatcher(watcher_event) => {
                  self.handle_watcher_event(&watcher_event);
@@ -308,6 +427,7 @@ index b0bb315..3156c36 100644
 -                            panic!("Failed to persist to '{}'", persistence_file.display())
 -                        });
 +            DocMessage::Shutdown(done) => {
++                self.finish_editors();
 +                self.publish(HashSet::new());
 +                if let Some(store) = &mut self.store {
 +                    store.checkpoint_if_dirty(&mut self.crdt_doc);
@@ -316,7 +436,7 @@ index b0bb315..3156c36 100644
              }
              DocMessage::ReceiveSyncMessage {
                  message,
-@@ -239,24 +270,17 @@ impl DocumentActor {
+@@ -239,24 +312,17 @@ impl DocumentActor {
                  let patch_effects = PatchEffect::from_crdt_patches(&patches);
 
                  let mut file_deltas = vec![];
@@ -345,7 +465,7 @@ index b0bb315..3156c36 100644
                                  // At least one editor has the file open. We want to allow it to
                                  // keep editing it. Conceptually, we want to treat the file as
                                  // still there, but send deltas to the editor to make it empty.
-@@ -297,14 +321,27 @@ impl DocumentActor {
+@@ -297,14 +363,27 @@ impl DocumentActor {
                                  }
                              }
                          }
@@ -376,7 +496,46 @@ index b0bb315..3156c36 100644
 
                  for file_text_delta in &file_deltas {
                      let message = ComponentMessage::Edit {
-@@ -404,10 +441,144 @@ impl DocumentActor {
+@@ -350,7 +429,7 @@ impl DocumentActor {
+                 }
+             }
+             DocMessage::CloseEditorConnection(editor_id) => {
+-                self.editor_connections.remove(&editor_id);
++                self.disconnect(editor_id);
+
+                 let cursor_id = self.cursor_id(editor_id);
+                 debug!("Deleting cursor {cursor_id}.");
+@@ -375,6 +454,16 @@ impl DocumentActor {
+     ) -> Result<Vec<EditorProtocolMessageToEditor>, EditorProtocolMessageError> {
+         // First, convert the editor message into a component message (+ transformed edits from the
+         // OT server).
++        let mut first_open = false;
++        if let EditorProtocolMessageFromEditor::Open { uri, .. } = message
++            && let Ok(uri) = FileUri::try_from(uri.clone())
++        {
++            let absolute = uri.to_absolute_path();
++            if let Ok(path) = RelativePath::try_from_absolute(&self.app_config.base_dir, &absolute)
++            {
++                first_open = self.owns(&path) && absolute.is_file();
++            }
++        }
+         let (inside_message, mut messages_to_editor) = self
+             .editor_connections
+             .get_mut(&editor_id)
+@@ -382,6 +471,12 @@ impl DocumentActor {
+             .0
+             .message_from_editor(message)?;
+
++        if first_open && let ComponentMessage::Open { file_path, .. } = &inside_message {
++            // A save just before open may still be queued in the watcher.
++            self.file_created_or_changed(file_path);
++            self.publish(HashSet::new());
++        }
++
+         // Then, forward them to the "core", and get back component messages that should be
+         // returned to the editor (because, for example, it opened a file with a not up-to-date
+         // content.)
+@@ -404,10 +499,159 @@ impl DocumentActor {
          self.crdt_doc.actor_id() + "-" + editor_id.to_string().as_str()
      }
 
@@ -477,10 +636,25 @@ index b0bb315..3156c36 100644
 +                self.publish(HashSet::new());
 +                return Ok(("unchanged".into(), Vec::new()));
 +            }
++            // Keep the original character IDs around the changed range. Replacing
++            // the entire anchor moves concurrent edits at its start or end.
++            let prefix = old_text
++                .chars()
++                .zip(new_text.chars())
++                .take_while(|(a, b)| a == b)
++                .map(|(c, _)| c.len_utf8())
++                .sum::<usize>();
++            let suffix = old_text[prefix..]
++                .chars()
++                .rev()
++                .zip(new_text[prefix..].chars().rev())
++                .take_while(|(a, b)| a == b)
++                .map(|(c, _)| c.len_utf8())
++                .sum::<usize>();
 +            let mut delta = TextDelta::default();
-+            delta.retain(text[..start].chars().count());
-+            delta.delete(old_text.chars().count());
-+            delta.insert(new_text);
++            delta.retain(text[..start + prefix].chars().count());
++            delta.delete(old_text[prefix..old_text.len() - suffix].chars().count());
++            delta.insert(&new_text[prefix..new_text.len() - suffix]);
 +            self.receipt = receipt;
 +            // This is a command against the actor's current document. Notify the
 +            // requester too so its open buffer gets the normal OT update.
@@ -522,7 +696,7 @@ index b0bb315..3156c36 100644
                  match result {
                      Err(error) => {
                          error!("Error for JSON-RPC request: {:?}", error);
-@@ -420,12 +591,12 @@ impl DocumentActor {
+@@ -420,12 +664,12 @@ impl DocumentActor {
                          )
                          .await;
                      }
@@ -537,7 +711,7 @@ index b0bb315..3156c36 100644
                              }),
                          )
                          .await;
-@@ -440,7 +611,7 @@ impl DocumentActor {
+@@ -440,23 +684,37 @@ impl DocumentActor {
                  }
              }
              IncomingMessage::Notification { payload } => {
@@ -546,9 +720,27 @@ index b0bb315..3156c36 100644
              }
          }
      }
-@@ -452,11 +623,14 @@ impl DocumentActor {
 
-         if self.owns(&relative_file_path) {
+     fn handle_watcher_event(&mut self, watcher_event: &WatcherEvent) {
+-        let relative_file_path =
++        if watcher_event.event_type == WatcherEventType::Rescan {
++            return;
++        }
++        let Ok(relative_file_path) =
+             RelativePath::try_from_path(&self.app_config.base_dir, &watcher_event.file_path)
+-                .expect("Watcher event should have a path within the base directory");
++        else {
++            return;
++        };
+
+-        if self.owns(&relative_file_path) {
++        if !self.owns(&relative_file_path) {
++            if let Some(store) = &mut self.store {
++                store
++                    .observe_save(&self.crdt_doc, &relative_file_path)
++                    .expect("observe editor save");
++            }
++        } else {
              match watcher_event.event_type {
 +                WatcherEventType::Rescan => {} // The debounced scan follows every event.
                  WatcherEventType::Created | WatcherEventType::Changed => {
@@ -562,7 +754,7 @@ index b0bb315..3156c36 100644
                  }
              }
          }
-@@ -464,7 +638,6 @@ impl DocumentActor {
+@@ -464,7 +722,6 @@ impl DocumentActor {
 
      fn file_removed(&mut self, relative_file_path: &RelativePath) {
          self.remove_file(relative_file_path);
@@ -570,7 +762,7 @@ index b0bb315..3156c36 100644
      }
 
      // We react to file creations and changes in the same way because macOS sometimes
-@@ -482,15 +655,8 @@ impl DocumentActor {
+@@ -482,15 +739,8 @@ impl DocumentActor {
                  return;
              }
          };
@@ -588,7 +780,7 @@ index b0bb315..3156c36 100644
      }
 
      #[must_use]
-@@ -499,11 +665,8 @@ impl DocumentActor {
+@@ -499,11 +749,8 @@ impl DocumentActor {
          message: AutomergeSyncMessage,
          peer_state: &mut SyncState,
      ) -> Vec<Patch> {
@@ -602,7 +794,7 @@ index b0bb315..3156c36 100644
      }
 
      #[must_use]
-@@ -543,10 +706,9 @@ impl DocumentActor {
+@@ -543,41 +790,18 @@ impl DocumentActor {
      }
 
      async fn send_to_editor_client(&mut self, editor_id: &EditorId, message: OutgoingMessage) {
@@ -616,7 +808,10 @@ index b0bb315..3156c36 100644
 
          connection.1.send(message).await.unwrap_or_else(|err| {
              error!("Failed to send message to editor: {err} Removing editor.");
-@@ -554,30 +716,6 @@ impl DocumentActor {
+-            self.editor_connections.remove(editor_id);
++            // A send can fail while an empty-file transaction is pending. Do
++            // not start another transaction from inside that transaction.
++            self.disconnected.push(*editor_id);
          });
      }
 
@@ -647,7 +842,7 @@ index b0bb315..3156c36 100644
      fn ensure_file_has_bytes(&self, file_path: &RelativePath, bytes: &[u8]) {
          let abs_path = self.absolute_path_for_file_path(file_path);
          if sandbox::exists(&self.app_config.base_dir, &abs_path)
-@@ -617,18 +755,14 @@ impl DocumentActor {
+@@ -617,19 +841,21 @@ impl DocumentActor {
                          RelativePath::try_from_path(&self.app_config.base_dir, &file_path)
                              .expect("Walked file path should be within base directory");
                      if self.owns(&relative_file_path) {
@@ -671,9 +866,16 @@ index b0bb315..3156c36 100644
 -                                .set_file(document::Content::Bytes(bytes), &relative_file_path);
 +                            self.crdt_doc.import_disk(&relative_file_path, Some(bytes));
                          }
++                    } else if let Some(store) = &mut self.store
++                        && matches!(self.crdt_doc.current_file_content(&relative_file_path), Some(document::Content::String(s)) if s.as_bytes() == bytes)
++                    {
++                        store
++                            .saved(&relative_file_path)
++                            .expect("confirm editor save");
                      }
                  }
-@@ -652,7 +786,6 @@ impl DocumentActor {
+                 Err(e) => {
+@@ -652,7 +878,6 @@ impl DocumentActor {
                  self.remove_file(&relative_file_path);
              }
          }
@@ -681,7 +883,7 @@ index b0bb315..3156c36 100644
      }
 
      fn current_file_content(&self, file_path: &RelativePath) -> Option<&document::Content> {
-@@ -707,17 +840,48 @@ impl DocumentActor {
+@@ -707,22 +932,100 @@ impl DocumentActor {
                      // The file doesn't exist yet - create it in the Automerge document.
                      self.crdt_doc
                          .set_file(document::Content::String(content.clone()), file_path);
@@ -692,15 +894,34 @@ index b0bb315..3156c36 100644
              }
              ComponentMessage::Close { file_path } => {
 -                self.write_file(file_path);
-+                if self.crdt_doc.file_exists(file_path) {
-+                    self.publish(HashSet::from([file_path.clone()]));
-+                }
++                self.release_file(file_path);
              }
              ComponentMessage::Edit { file_path, delta } => {
++                // The original editor protocol leaves saving to the editor. Keyed
++                // RPC tools without the editor save handshake expect synchronous writes.
++                let editor_saves = self.store.is_some()
++                    && !self.owns(file_path)
++                    && (from_editor.is_none()
++                        || self.receipt.is_none()
++                        || self.empty_save.is_some());
++                if editor_saves {
++                    let heads = self.get_heads();
++                    if let Some(document::Content::String(before)) =
++                        self.crdt_doc.current_file_content(file_path)
++                    {
++                        self.store
++                            .as_mut()
++                            .unwrap()
++                            .defer(file_path, before, &heads)
++                            .expect("record editor save");
++                    }
++                }
                  self.crdt_doc.apply_delta_to_doc(delta, file_path).expect("Failed to apply delta to document while handling edit ComponentMessage. Probably the delta doesn't fit the document content.");
 -                let _ = self.doc_changed_ping_tx.send(());
 -                self.write_file(file_path);
-+                if let (Some(id), Some(notification)) = (from_editor, self.empty_save.take())
++                if let Some(id) = from_editor
++                    && editor_saves
++                    && !delta.0.is_empty()
 +                    && matches!(self.current_file_content(file_path),Some(document::Content::String(text)) if text.is_empty())
 +                {
 +                    // VS Code rejects a save when the daemon has already replaced
@@ -711,14 +932,27 @@ index b0bb315..3156c36 100644
 +                        .store
 +                        .as_ref()
 +                        .unwrap()
-+                        .stage_empty(
-+                            &mut self.crdt_doc,
-+                            file_path.clone(),
-+                            self.receipt.take().unwrap(),
-+                        )
++                        .stage_empty(&mut self.crdt_doc, file_path.clone(), self.receipt.take())
 +                        .expect("journal empty file");
-+                    self.send_to_editor_client(&id, OutgoingMessage::Notification(notification))
++                    if let Some(notification) = self.empty_save.take() {
++                        self.send_to_editor_client(
++                            &id,
++                            OutgoingMessage::Notification(notification),
++                        )
 +                        .await;
++                    } else {
++                        // 0.8.2 saves incoming edits but skips a locally cleared
++                        // buffer. An empty OT operation lets it save without
++                        // changing the text or losing revision accounting.
++                        self.send_to_editor(
++                            id,
++                            &ComponentMessage::Edit {
++                                file_path: file_path.clone(),
++                                delta: TextDelta(vec![crate::types::TextOp::Insert(String::new())]),
++                            },
++                        )
++                        .await;
++                    }
 +                    let deadline = Instant::now() + Duration::from_millis(200);
 +                    while path.metadata().is_ok_and(|m| m.len() != 0) && Instant::now() < deadline {
 +                        sleep(Duration::from_millis(5)).await;
@@ -726,16 +960,66 @@ index b0bb315..3156c36 100644
 +                    self.store
 +                        .as_mut()
 +                        .unwrap()
-+                        .complete(tx)
++                        .complete(tx, &mut self.crdt_doc)
 +                        .expect("complete empty file");
++                    self.store
++                        .as_mut()
++                        .unwrap()
++                        .saved(file_path)
++                        .expect("confirm empty save");
 +                    let _ = self.doc_changed_ping_tx.send(());
++                } else if editor_saves {
++                    self.publish(HashSet::new());
 +                } else {
 +                    self.publish(HashSet::from([file_path.clone()]));
++                    if let Some(store) = &mut self.store {
++                        store.saved(file_path).expect("confirm direct save");
++                    }
 +                }
              }
              ComponentMessage::Cursor {
                  cursor_id,
-@@ -772,11 +936,9 @@ impl DocumentActor {
+                 cursor_state,
+             } => {
++                if let Some(store) = &mut self.store {
++                    store
++                        .observe_save(&self.crdt_doc, &cursor_state.file_path)
++                        .expect("record editor save");
++                }
+                 let next_sequence_number =
+                     if let Some(old_cursor_state) = self.ephemeral_states.get_mut(cursor_id) {
+                         old_cursor_state.sequence_number + 1
+@@ -745,6 +1048,29 @@ impl DocumentActor {
+
+         self.broadcast_to_editors(from_editor, message).await;
+
++        if let ComponentMessage::Edit { file_path, .. } = message
++            && let Some(document::Content::String(text)) = self.current_file_content(file_path)
++        {
++            // A concurrent save may have contributed operations in addition
++            // to the one sent by the editor. Deliver those in OT order too.
++            let corrections: Vec<_> = self
++                .editor_connections
++                .iter()
++                .filter_map(|(&id, (editor, _))| {
++                    editor
++                        .correction(file_path, text)
++                        .map(|update| (id, update))
++                })
++                .collect();
++            for (id, update) in corrections {
++                if Some(id) == from_editor {
++                    to_editor.push(update);
++                } else {
++                    self.send_to_editor(id, &update).await;
++                }
++            }
++        }
++
+         to_editor
+     }
+
+@@ -772,11 +1098,9 @@ impl DocumentActor {
          messages: Vec<ComponentMessage>,
      ) -> Vec<EditorProtocolMessageToEditor> {
          let mut all_responses = vec![];
@@ -750,7 +1034,7 @@ index b0bb315..3156c36 100644
 
          for message in messages {
              let mut responses = connection.message_from_inside(&message);
-@@ -845,8 +1007,31 @@ impl DocumentActor {
+@@ -845,8 +1169,34 @@ impl DocumentActor {
      }
 
      async fn run(&mut self) {
@@ -777,13 +1061,16 @@ index b0bb315..3156c36 100644
 +            };
 +            let stopping = matches!(message, DocMessage::Shutdown(_));
              self.handle_message(message).await;
++            for id in std::mem::take(&mut self.disconnected) {
++                self.disconnect(id);
++            }
 +            if stopping {
 +                break;
 +            }
          }
          debug!("Channel towards document handle has been closed (probably shutting down).");
      }
-@@ -902,10 +1087,13 @@ impl DocumentActorHandle {
+@@ -902,10 +1252,13 @@ impl DocumentActorHandle {
 
      /// The TCP and socket connections will send messages through this when they receive something.
      pub async fn send_message(&self, message: DocMessage) {
@@ -801,7 +1088,7 @@ index b0bb315..3156c36 100644
      }
 
      #[must_use]
-@@ -960,6 +1148,7 @@ impl Daemon {
+@@ -960,23 +1313,23 @@ impl Daemon {
          prompt_bool: &(dyn Fn(&str) -> Result<bool> + Send + Sync),
      ) -> Result<Self> {
          let is_host = app_config.is_host();
@@ -809,10 +1096,20 @@ index b0bb315..3156c36 100644
 
          let document_handle = DocumentActorHandle::new(&app_config, init, is_host, persist);
 
-@@ -974,9 +1163,8 @@ impl Daemon {
-         // Start file watcher.
-         spawn_file_watcher(&app_config, document_handle.clone());
+         let base_dir = &app_config.base_dir;
 
++        // Register the watcher before making the local editor socket visible.
++        spawn_file_watcher(&app_config, document_handle.clone());
++
+         // Start socket listener.
+         let socket_path = base_dir
+             .join(config::CONFIG_DIR)
+             .join(config::DEFAULT_SOCKET_NAME);
+         editor::spawn_socket_listener(&socket_path, document_handle.clone(), prompt_bool)?;
+
+-        // Start file watcher.
+-        spawn_file_watcher(&app_config, document_handle.clone());
+-
 -        if persist {
 -            // Start persister.
 -            spawn_persister(document_handle.clone());
@@ -821,7 +1118,26 @@ index b0bb315..3156c36 100644
          }
 
          // Start connection manager.
-@@ -1064,36 +1252,6 @@ fn spawn_file_watcher(app_config: &AppConfig, document_handle: DocumentActorHand
+@@ -997,10 +1350,14 @@ impl Daemon {
+                 .await;
+         }
+         if let Some(config::Peer::SecretAddress(ref secret_address)) = app_config.peer {
+-            connection_manager
+-                .connect(secret_address.clone())
+-                .await
+-                .context("Failed to connect to specified peer")?;
++            if rescan && !init {
++                connection_manager.resume(secret_address).await?;
++            } else {
++                connection_manager
++                    .connect(secret_address.clone())
++                    .await
++                    .context("Failed to connect to specified peer")?;
++            }
+         }
+
+         Ok(Self {
+@@ -1064,36 +1421,6 @@ fn spawn_file_watcher(app_config: &AppConfig, document_handle: DocumentActorHand
      });
  }
 
@@ -859,7 +1175,7 @@ index b0bb315..3156c36 100644
  mod tests {
      use super::*;
 diff --git a/crates/teamtype/src/document.rs b/crates/teamtype/src/document.rs
-index 5cbd0e4..9049941 100644
+index 5cbd0e4..c849ac5 100644
 --- a/crates/teamtype/src/document.rs
 +++ b/crates/teamtype/src/document.rs
 @@ -19,7 +19,7 @@ use tracing::{debug, info};
@@ -882,7 +1198,7 @@ index 5cbd0e4..9049941 100644
          let mut result = Self {
              files: HashMap::default(),
              doc,
-@@ -78,6 +82,45 @@ impl Document {
+@@ -78,6 +82,73 @@ impl Document {
          self.doc.save_incremental()
      }
 
@@ -913,6 +1229,34 @@ index 5cbd0e4..9049941 100644
 +        Ok(())
 +    }
 +
++    pub(crate) fn merge_editor_save(
++        &mut self,
++        path: &RelativePath,
++        data: Vec<u8>,
++        base: &[ChangeHash],
++    ) -> Result<()> {
++        // Isolate only the transaction. Forking a large document at historical
++        // heads would reconstruct the whole history in another Automerge instance.
++        let before = self.file_content_at(path, base)?;
++        self.doc.isolate(base);
++        self.files.insert(path.clone(), Content::String(before));
++        self.import_disk(path, Some(data));
++        self.doc.integrate();
++        self.files.clear();
++        self.update_files();
++        Ok(())
++    }
++
++    // The redo log already contains these exact changes. Keep the live actor
++    // and its counters when a concurrent disk write was merged during install.
++    pub(crate) fn installed_changes(&mut self, changes: &[u8]) -> Result<()> {
++        crate::history::replay(&mut self.doc, changes)?;
++        let _ = self.doc.save_incremental();
++        self.files.clear();
++        self.update_files();
++        Ok(())
++    }
++
 +    pub(crate) fn import_disk(&mut self, path: &RelativePath, data: Option<Vec<u8>>) {
 +        match data {
 +            None => self.remove_file(path),
@@ -928,7 +1272,7 @@ index 5cbd0e4..9049941 100644
      #[must_use]
      pub fn actor_id(&self) -> String {
          self.doc.get_actor().to_hex_string()
-@@ -147,41 +190,31 @@ impl Document {
+@@ -147,41 +218,31 @@ impl Document {
          delta: &TextDelta,
          file_path: &RelativePath,
      ) -> Result<()> {
@@ -991,7 +1335,7 @@ index 5cbd0e4..9049941 100644
          self.files
              .insert(file_path.clone(), Content::String(new_text));
 
-@@ -237,6 +270,9 @@ impl Document {
+@@ -237,6 +298,9 @@ impl Document {
                  panic!("Failed to get {file_path} text object");
              };
 
@@ -1001,7 +1345,7 @@ index 5cbd0e4..9049941 100644
              let chunks = dissimilar::diff(current_text, desired_text);
              if let [] | [Chunk::Equal(_)] = chunks.as_slice() {
                  return None;
-@@ -247,11 +283,6 @@ impl Document {
+@@ -247,11 +311,6 @@ impl Document {
              debug!("Full delta of this update: {text_delta}");
              self.apply_delta_to_doc(&text_delta, file_path).expect("Failed to apply delta to document while updating text. Probably the delta doesn't fit the document content.");
 
@@ -1013,7 +1357,7 @@ index 5cbd0e4..9049941 100644
              Some(text_delta)
          } else {
              // The file doesn't exist in the CRDT yet, so we need to initialize it.
-@@ -284,10 +315,6 @@ impl Document {
+@@ -284,10 +343,6 @@ impl Document {
          match content {
              Content::String(ref text) => {
                  info!("Initializing {file_path} in the Teamtype history.");
@@ -1024,7 +1368,7 @@ index 5cbd0e4..9049941 100644
                  let file_map = self
                      .top_level_map_obj("files")
                      .expect("Failed to get files Map object");
-@@ -475,6 +502,19 @@ mod tests {
+@@ -475,6 +530,19 @@ mod tests {
          document.assert_file_content(&file, expected);
      }
 
@@ -1046,10 +1390,10 @@ index 5cbd0e4..9049941 100644
          let delta = insert(0, "foobar");
 diff --git a/crates/teamtype/src/durable.rs b/crates/teamtype/src/durable.rs
 new file mode 100644
-index 0000000..899455f
+index 0000000..8870deb
 --- /dev/null
 +++ b/crates/teamtype/src/durable.rs
-@@ -0,0 +1,775 @@
+@@ -0,0 +1,1326 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +//! Single-writer redo log for the document actor. The upstream `doc` stays an
 +//! ordinary Automerge snapshot followed by original incremental changes.
@@ -1058,6 +1402,8 @@ index 0000000..899455f
 +use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 +use std::os::unix::fs::MetadataExt;
 +use std::path::{Component, Path, PathBuf};
++use std::process::{Child, Command, Stdio};
++use std::sync::OnceLock;
 +
 +use anyhow::{Context, Result, ensure};
 +use automerge::ChangeHash;
@@ -1091,7 +1437,7 @@ index 0000000..899455f
 +    Ok(())
 +}
 +
-+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
++pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
 +    let dir = path.parent().context("missing parent")?;
 +    let mut tmp = NamedTempFile::new_in(dir)?;
 +    tmp.write_all(bytes)?;
@@ -1150,11 +1496,293 @@ index 0000000..899455f
 +    stage: String,
 +}
 +
++// While an editor owns the worktree file, its save may trail the durable
++// history. These are exact versions of this file, never edit identities.
++#[derive(Default, Serialize, Deserialize)]
++struct EditorFile {
++    before: HashSet<Hash>,
++    base: Vec<Hash>,
++    // The original editor-v1 fields remain readable by the earlier build.
++    // Optional per-version heads follow the original map in the same record.
++    #[serde(skip)]
++    versions: Vec<(Hash, Vec<Hash>)>,
++}
++
++impl EditorFile {
++    // A save may follow an earlier notification while newer ones are queued.
++    // Discard only the versions that the editor has already saved past.
++    fn advance(&mut self, digest: Hash) -> bool {
++        let Some(i) = self.versions.iter().position(|(h, _)| *h == digest) else {
++            return false;
++        };
++        self.base = self.versions.drain(..=i).next_back().unwrap().1;
++        self.before.clear();
++        self.before.insert(digest);
++        self.before.extend(self.versions.iter().map(|(h, _)| *h));
++        true
++    }
++}
++
++type EditorVersions = HashMap<RelativePath, Vec<(Hash, Vec<Hash>)>>;
++type Observations = HashMap<RelativePath, Hash>;
++
++const EXIT_RECORD: &str = "editor-exit-v1";
++const OBSERVER_ARG: &str = "--record-editor-exit-v1";
++static CLI: OnceLock<PathBuf> = OnceLock::new();
++
++// Linux queues directory updates and the close of a daemon-only file handle
++// on the same inotify instance, even if the helper has been descheduled.
++#[cfg(target_os = "linux")]
++mod ordered_exit {
++    use super::*;
++    use rustix::fs::{
++        OFlags, fcntl_setfl,
++        inotify::{self, ReadFlags, WatchFlags},
++    };
++    use std::mem::MaybeUninit;
++    use std::os::{
++        fd::{AsFd, OwnedFd},
++        unix::ffi::OsStrExt,
++    };
++
++    pub(super) struct Queue {
++        pub events: OwnedFd,
++        pub marker_watch: i32,
++        _marker: File,
++    }
++
++    impl Queue {
++        pub fn new(base: &Path) -> Result<Self> {
++            let path = base.join(".teamtype").join(EXIT_RECORD);
++            atomic_write(&path, &[])?;
++            let marker = OpenOptions::new().write(true).open(&path)?;
++            let events = inotify::init(inotify::CreateFlags::CLOEXEC)?;
++            let marker_watch = inotify::add_watch(&events, &path, WatchFlags::CLOSE_WRITE)?;
++            Ok(Self {
++                events,
++                marker_watch,
++                _marker: marker,
++            })
++        }
++    }
++
++    pub fn watch(fd: impl AsFd, file: &Path) -> Result<i32> {
++        let flags = WatchFlags::MODIFY
++            | WatchFlags::CLOSE_WRITE
++            | WatchFlags::MOVE
++            | WatchFlags::CREATE
++            | WatchFlags::DELETE
++            | WatchFlags::ONLYDIR;
++        Ok(inotify::add_watch(
++            fd,
++            file.parent().context("missing parent")?,
++            flags,
++        )?)
++    }
++
++    type Names = HashSet<(i32, Vec<u8>)>;
++    pub(super) struct Writes {
++        earlier: Names,
++        later: Names,
++        overflow: bool,
++    }
++
++    impl Writes {
++        pub fn wait(marker: i32) -> Result<Self> {
++            let input = std::io::stdin();
++            let mut buffer = [MaybeUninit::uninit(); 8192];
++            let mut reader = inotify::Reader::new(&input, &mut buffer);
++            let mut writes = Self {
++                earlier: Names::new(),
++                later: Names::new(),
++                overflow: false,
++            };
++            let mut exited = false;
++            loop {
++                let event = match reader.next() {
++                    Ok(event) => event,
++                    Err(rustix::io::Errno::INTR) => continue,
++                    Err(rustix::io::Errno::AGAIN) if exited => return Ok(writes),
++                    Err(e) => return Err(e.into()),
++                };
++                if event.events().contains(ReadFlags::QUEUE_OVERFLOW) {
++                    return Err(anyhow::anyhow!("editor observation queue overflow"));
++                }
++                if event.wd() == marker {
++                    ensure!(
++                        event.events().contains(ReadFlags::CLOSE_WRITE),
++                        "editor marker removed"
++                    );
++                    exited = true;
++                    fcntl_setfl(&input, OFlags::NONBLOCK)?;
++                } else if let Some(name) = event.file_name() {
++                    let set = if exited {
++                        &mut writes.later
++                    } else {
++                        &mut writes.earlier
++                    };
++                    if set.len() < 16384 {
++                        set.insert((event.wd(), name.to_bytes().to_vec()));
++                    } else {
++                        writes.overflow = true;
++                    }
++                }
++            }
++        }
++
++        pub fn after_exit(&self, file: &Path) -> Option<bool> {
++            let key = (
++                watch(std::io::stdin(), file).ok()?,
++                file.file_name()?.as_bytes().to_vec(),
++            );
++            self.later
++                .contains(&key)
++                .then(|| !self.overflow && !self.earlier.contains(&key))
++        }
++    }
++}
++
++// The helper runs without Tokio, a document, or a network endpoint.
++// Only the daemon may alter editor-v1 or the document.
++#[doc(hidden)]
++pub fn editor_observer_entry() -> Result<bool> {
++    if std::env::args_os().nth(1).as_deref() != Some(OBSERVER_ARG.as_ref()) {
++        if let Ok(exe) = std::env::current_exe() {
++            let _ = CLI.set(exe);
++        }
++        return Ok(false);
++    }
++    let base = std::env::current_dir()?.canonicalize()?;
++    let dir = base.join(".teamtype");
++    ensure!(
++        dir.canonicalize()? == dir,
++        "invalid editor record directory"
++    );
++    let path = dir.join(EXIT_RECORD);
++    ensure!(!path.is_symlink(), "invalid editor exit record");
++    let mut output = OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .write(true)
++        .read(true)
++        .open(path)?;
++    output.try_lock()?;
++    output.set_len(0)?;
++    #[cfg(target_os = "linux")]
++    let marker = std::env::args()
++        .nth(2)
++        .context("missing editor marker")?
++        .parse()?;
++    let mut ready = std::io::stdout().lock();
++    ready.write_all(&[1])?;
++    ready.flush()?;
++    #[cfg(target_os = "linux")]
++    let writes = ordered_exit::Writes::wait(marker)?;
++    #[cfg(not(target_os = "linux"))]
++    if std::io::stdin().read(&mut [0])? != 0 {
++        return Ok(true);
++    }
++    let Some(raw) = disk(&dir.join("editor-v1"))? else {
++        return Ok(true);
++    };
++    ensure!(
++        raw.len() >= 32 && hash(&raw[32..]) == raw[..32],
++        "invalid editor index"
++    );
++    let (editors, _extra): (HashMap<RelativePath, EditorFile>, _) =
++        postcard::take_from_bytes(&raw[32..])?;
++    #[cfg(target_os = "linux")]
++    let versions: EditorVersions = if _extra.is_empty() {
++        HashMap::new()
++    } else {
++        postcard::from_bytes(_extra)?
++    };
++    let mut seen = HashMap::new();
++    for (name, _entry) in editors {
++        #[cfg(target_os = "linux")]
++        if let Some(unchanged_before_exit) = writes.after_exit(&base.join(&name)) {
++            // A late read would attribute an offline user's bytes to the editor.
++            // Recover the original preimage only when there was no earlier write.
++            if unchanged_before_exit {
++                let mut candidates = _entry.before;
++                if let Some(history) = versions.get(&name) {
++                    for (digest, _) in history {
++                        candidates.remove(digest);
++                    }
++                }
++                if candidates.len() == 1 {
++                    seen.insert(name, *candidates.iter().next().unwrap());
++                }
++            }
++            continue;
++        }
++        if let Ok(file) = check_inside_base_dir_and_canonicalize(&base, &base.join(&name))
++            && !file.starts_with(&dir)
++            && file.is_file()
++            && let Ok(mut input) = File::open(file)
++        {
++            let mut digest = Sha256::new();
++            if std::io::copy(&mut input, &mut digest).is_ok() {
++                seen.insert(name, Hash::from(digest.finalize()));
++            }
++        }
++    }
++    let data = postcard::to_extend(&seen, raw[..32].to_vec())?;
++    output.write_all(&data)?;
++    output.write_all(&hash(&data))?;
++    output.sync_all()?;
++    Ok(true)
++}
++
++struct Observer {
++    child: Child,
++    #[cfg(target_os = "linux")]
++    queue: ordered_exit::Queue,
++}
++
++impl Observer {
++    fn start(exe: &Path, base: &Path) -> Result<Self> {
++        #[cfg(target_os = "linux")]
++        let queue = ordered_exit::Queue::new(base)?;
++        #[cfg(target_os = "linux")]
++        let input = Stdio::from(queue.events.try_clone()?);
++        #[cfg(not(target_os = "linux"))]
++        let input = Stdio::piped();
++        let mut command = Command::new(exe);
++        command.current_dir(base).arg(OBSERVER_ARG);
++        #[cfg(target_os = "linux")]
++        command.arg(queue.marker_watch.to_string());
++        let mut child = Self {
++            child: command
++                .stdin(input)
++                .stdout(Stdio::piped())
++                .stderr(Stdio::null())
++                .spawn()?,
++            #[cfg(target_os = "linux")]
++            queue,
++        };
++        let mut ready = [0];
++        child.child.stdout.take().unwrap().read_exact(&mut ready)?;
++        ensure!(ready == [1], "editor observer did not start");
++        Ok(child)
++    }
++}
++
++impl Drop for Observer {
++    fn drop(&mut self) {
++        let _ = self.child.kill();
++        let _ = self.child.wait();
++    }
++}
++
 +pub(crate) struct Store {
 +    base: PathBuf,
 +    dir: PathBuf,
 +    _lock: File,
 +    receipts: HashMap<Hash, Hash>,
++    editors: HashMap<RelativePath, EditorFile>,
++    observations: Observations,
++    observer: Option<Observer>,
 +    unsnapshotted_bytes: usize,
 +    unsnapshotted_commits: usize,
 +    snapshot_due: Option<Instant>,
@@ -1178,15 +1806,38 @@ index 0000000..899455f
 +            dir,
 +            _lock: lock,
 +            receipts: HashMap::new(),
++            editors: HashMap::new(),
++            observations: HashMap::new(),
++            observer: None,
 +            unsnapshotted_bytes: 0,
 +            unsnapshotted_commits: 0,
 +            snapshot_due: None,
 +        };
-+        for name in ["doc", "pending-v1", "receipts-v1"] {
++        for name in ["doc", "pending-v1", "receipts-v1", "editor-v1", EXIT_RECORD] {
 +            ensure!(
 +                !store.dir.join(name).is_symlink(),
 +                "symlink in Teamtype storage"
 +            );
++        }
++        if let Some(data) = disk(&store.dir.join("editor-v1"))? {
++            ensure!(
++                data.len() >= 32 && hash(&data[32..]) == data[..32],
++                "invalid editor projection index"
++            );
++            let (entries, extra) = postcard::take_from_bytes(&data[32..])?;
++            store.editors = entries;
++            if !extra.is_empty() {
++                let (versions, remaining): (EditorVersions, _) = postcard::take_from_bytes(extra)?;
++                for (path, heads) in versions {
++                    if let Some(entry) = store.editors.get_mut(&path) {
++                        entry.versions = heads;
++                    }
++                }
++                if !remaining.is_empty() {
++                    store.observations = postcard::from_bytes(remaining)?;
++                }
++            }
++            store.recover_observations(&data[..32])?;
 +        }
 +        if let Some(raw) = disk(&store.dir.join("pending-v1"))? {
 +            ensure!(
@@ -1227,6 +1878,190 @@ index 0000000..899455f
 +            BufReader::new(file),
 +            size,
 +        )?))
++    }
++
++    fn save_editors(&self) -> Result<()> {
++        let path = self.dir.join("editor-v1");
++        if self.editors.is_empty() {
++            fs::remove_file(path)?;
++            return sync_dir(&self.dir);
++        }
++        let mut record = postcard::to_extend(&self.editors, vec![0; 32])?;
++        let versions: HashMap<_, _> = self
++            .editors
++            .iter()
++            .filter(|(_, entry)| !entry.versions.is_empty())
++            .map(|(path, entry)| (path, &entry.versions))
++            .collect();
++        record = postcard::to_extend(&versions, record)?;
++        // Completing one file changes the index checksum. Keep the original
++        // observations for the other files across a second interruption.
++        if !self.observations.is_empty() {
++            record = postcard::to_extend(&self.observations, record)?;
++        }
++        let checksum = hash(&record[32..]);
++        record[..32].copy_from_slice(&checksum);
++        atomic_write(&path, &record)
++    }
++
++    fn recover_observations(&mut self, index: &[u8]) -> Result<()> {
++        let path = self.dir.join(EXIT_RECORD);
++        if self.editors.is_empty() || !path.is_file() {
++            return Ok(());
++        }
++        let mut file = File::open(path)?;
++        // A restart can win the race with the observer's fsync. A frozen
++        // observer must not keep an otherwise recoverable project offline.
++        let deadline = Instant::now() + Duration::from_secs(2);
++        loop {
++            match file.try_lock_shared() {
++                Ok(()) => break,
++                Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
++                    std::thread::sleep(Duration::from_millis(5));
++                }
++                Err(error) => {
++                    tracing::warn!("Editor exit record unavailable: {error}");
++                    return Ok(());
++                }
++            }
++        }
++        let mut data = Vec::new();
++        file.read_to_end(&mut data)?;
++        if data.len() < 64
++            || &data[..32] != index
++            || hash(&data[..data.len() - 32]) != data[data.len() - 32..]
++        {
++            return Ok(());
++        }
++        self.observations = postcard::from_bytes(&data[32..data.len() - 32])?;
++        Ok(())
++    }
++
++    // Write the preimage before committing. A crash before the commit leaves
++    // the original document and a harmless pointer to that same version.
++    pub fn defer(&mut self, path: &RelativePath, before: &str, heads: &[ChangeHash]) -> Result<()> {
++        if let Some(observer) = &mut self.observer
++            && observer.child.try_wait()?.is_some()
++        {
++            self.observer = None;
++        }
++        if self.observer.is_none()
++            && let Some(exe) = CLI.get()
++        {
++            match Observer::start(exe, &self.base) {
++                Ok(observer) => self.observer = Some(observer),
++                Err(e) => tracing::warn!("Could not observe editor saves on unexpected exit: {e}"),
++            }
++        }
++        let target = self.target(path)?;
++        #[cfg(target_os = "linux")]
++        if let Some(observer) = &self.observer
++            && let Err(e) = ordered_exit::watch(&observer.queue.events, &target)
++        {
++            tracing::warn!("Could not watch editor save order: {e}");
++        }
++        let current = disk(&target)?;
++        let entry = self.editors.entry(path.clone()).or_default();
++        if current.as_deref() == Some(before.as_bytes()) {
++            *entry = EditorFile::default();
++        } else if !entry.versions.is_empty()
++            && let Some(data) = current
++        {
++            entry.advance(hash(&data));
++        }
++        let digest = hash(before.as_bytes());
++        let version: Vec<_> = heads.iter().map(|h| h.0).collect();
++        if entry.before.is_empty() {
++            entry.base = version;
++        } else {
++            entry.versions.push((digest, version));
++        }
++        entry.before.insert(digest);
++        self.save_editors()
++    }
++
++    pub fn editor_paths(&self) -> Vec<RelativePath> {
++        self.editors.keys().cloned().collect()
++    }
++
++    pub fn observe_save(&mut self, doc: &Document, path: &RelativePath) -> Result<()> {
++        if self.editors.contains_key(path) {
++            let target = self.target(path)?;
++            if let Ok(Some(actual)) = disk(&target) {
++                if doc.current_file_content(path).map(bytes) == Some(actual.as_slice()) {
++                    self.saved(path)?;
++                } else if let Some(entry) = self.editors.get_mut(path)
++                    && !entry.versions.is_empty()
++                    && entry.advance(hash(&actual))
++                {
++                    self.save_editors()?;
++                }
++            }
++        }
++        Ok(())
++    }
++
++    pub fn saved(&mut self, path: &RelativePath) -> Result<()> {
++        if self.editors.contains_key(path) {
++            // Keep the marker until the worktree version is durable too.
++            let target = self.target(path)?;
++            if target.is_file() {
++                OpenOptions::new()
++                    .read(true)
++                    .write(cfg!(windows))
++                    .open(&target)?
++                    .sync_all()?;
++            }
++            if let Some(parent) = target.parent().filter(|dir| dir.is_dir()) {
++                sync_dir(parent)?;
++            }
++            self.editors.remove(path);
++            self.observations.remove(path);
++            self.save_editors()?;
++        }
++        Ok(())
++    }
++
++    // Called with no remaining editor writers, including immediately after
++    // journal recovery. Never let the startup scan import a stale projection.
++    pub fn finish_editor(&mut self, doc: &mut Document, path: &RelativePath) -> Result<()> {
++        let Some(entry) = self.editors.get(path) else {
++            return Ok(());
++        };
++        let expected = doc.current_file_content(path).map(bytes);
++        let observed = self.observations.get(path);
++        if observed.is_some_and(|h| expected.is_some_and(|s| hash(s) == *h)) {
++            // The startup scan can import later edits directly at the latest heads.
++            return self.saved(path);
++        }
++        let actual = disk(&self.target(path)?)?;
++        let verified_base = observed.and_then(|digest| {
++            let version = entry
++                .versions
++                .iter()
++                .find(|(h, _)| h == digest)
++                .map_or(&entry.base, |(_, heads)| heads);
++            let heads: Vec<_> = version.iter().copied().map(ChangeHash).collect();
++            doc.file_content_at(path, &heads)
++                .is_ok_and(|s| hash(s.as_bytes()) == *digest)
++                .then_some(heads)
++        });
++        // With a known exit version, a later write can be an undo or an
++        // independent edit even when it exactly matches another known version.
++        let offline = verified_base.is_some() && actual.as_deref().map(hash).as_ref() != observed;
++        if offline || actual.as_deref() != expected {
++            if let Some(data) = actual {
++                if offline || !entry.before.contains(&hash(&data)) {
++                    let heads = verified_base
++                        .unwrap_or_else(|| entry.base.iter().copied().map(ChangeHash).collect());
++                    doc.merge_editor_save(path, data, &heads)?;
++                }
++            } else {
++                doc.remove_file(path);
++            }
++            self.commit(doc, HashSet::from([path.clone()]), None)?;
++        }
++        self.saved(path)
 +    }
 +
 +    pub fn checkpoint(&mut self, doc: &mut Document) -> Result<()> {
@@ -1343,6 +2178,15 @@ index 0000000..899455f
 +    ) -> Result<()> {
 +        let changes = doc.save_incremental();
 +        let mut local = Vec::new();
++        let mut paths = paths;
++        for path in paths.difference(unowned).cloned().collect::<Vec<_>>() {
++            if let Ok(before) = doc.file_content_at(&path, base)
++                && matches!(doc.current_file_content(&path), Some(Content::String(_)))
++            {
++                self.defer(&path, &before, base)?;
++                paths.remove(&path);
++            }
++        }
 +        for path in unowned {
 +            if let Ok(before) = doc.file_content_at(path, base) {
 +                let actual = disk(&self.target(path)?)?;
@@ -1370,7 +2214,7 @@ index 0000000..899455f
 +        &self,
 +        doc: &mut Document,
 +        path: RelativePath,
-+        receipt: Receipt,
++        receipt: Option<Receipt>,
 +    ) -> Result<Commit> {
 +        let offset = fs::metadata(self.dir.join("doc"))?.len();
 +        let changes = doc.save_incremental();
@@ -1380,13 +2224,13 @@ index 0000000..899455f
 +            changes,
 +            Vec::new(),
 +            offset,
-+            Some(receipt),
++            receipt,
 +        )
 +    }
 +
 +    fn finish(
 +        &mut self,
-+        doc: &Document,
++        doc: &mut Document,
 +        paths: HashSet<RelativePath>,
 +        changes: Vec<u8>,
 +        offline: Vec<u8>,
@@ -1397,11 +2241,13 @@ index 0000000..899455f
 +        }
 +        let offset = fs::metadata(self.dir.join("doc"))?.len();
 +        let tx = self.prepare(doc, paths, changes, offline, offset, receipt)?;
-+        self.complete(tx)
++        self.complete(tx, doc)
 +    }
 +
-+    pub fn complete(&mut self, tx: Commit) -> Result<()> {
-+        self.install(&tx, false)?;
++    pub fn complete(&mut self, tx: Commit, doc: &mut Document) -> Result<()> {
++        if let Some(extra) = self.install(&tx, false)? {
++            doc.installed_changes(&extra[tx.offline.len()..])?;
++        }
 +        let added = tx.changes.len() + tx.offline.len();
 +        if added > 0 {
 +            let now = Instant::now();
@@ -1437,7 +2283,7 @@ index 0000000..899455f
 +            let dest = self.target(&path)?;
 +            let old = disk(&dest)?;
 +            let new = doc.current_file_content(&path).map(bytes);
-+            if old.as_deref() == new
++            if (old.as_deref() == new && !self.editors.contains_key(&path))
 +                || (old.is_some() && new.is_some() && path.starts_with(".git/objects"))
 +            {
 +                continue;
@@ -1489,7 +2335,18 @@ index 0000000..899455f
 +        Ok(tx)
 +    }
 +
-+    fn install(&self, tx: &Commit, recovery: bool) -> Result<()> {
++    fn install(&mut self, tx: &Commit, recovery: bool) -> Result<Option<Vec<u8>>> {
++        let mut replacement = None;
++        loop {
++            let attempt = replacement.as_ref().unwrap_or(tx);
++            match self.try_install(attempt, recovery)? {
++                None => return Ok(replacement.map(|tx| tx.offline)),
++                Some(next) => replacement = Some(next),
++            }
++        }
++    }
++
++    fn try_install(&mut self, tx: &Commit, recovery: bool) -> Result<Option<Commit>> {
 +        let stage = self.dir.join(&tx.stage);
 +        ensure!(
 +            stage.is_dir() && !stage.is_symlink() && tx.tail == self.tail(tx.offset)?,
@@ -1510,10 +2367,6 @@ index 0000000..899455f
 +            let current = disk(&dest)?;
 +            let digest = current.as_deref().map(hash);
 +            if digest != update.before && digest != update.after {
-+                ensure!(
-+                    recovery,
-+                    "file changed during installation, recover from journal"
-+                );
 +                changed.push((update.path.clone(), current));
 +                continue;
 +            }
@@ -1550,7 +2403,7 @@ index 0000000..899455f
 +            // pre-commit document. Import it there, then merge the original IDs.
 +            let next = self.merge_offline(tx, changed)?;
 +            fs::remove_dir_all(stage)?;
-+            return self.install(&next, false);
++            return Ok(Some(next));
 +        }
 +        // A short append is recoverable. Never truncate a different history.
 +        let mut file = OpenOptions::new()
@@ -1575,10 +2428,15 @@ index 0000000..899455f
 +        if let Some(receipt) = &tx.receipt {
 +            self.append_receipt(receipt)?;
 +        }
++        // Retire the preimage before dropping the redo record. Otherwise a
++        // second crash can import the worktree we just installed as another edit.
++        for update in &tx.files {
++            self.saved(&update.path)?;
++        }
 +        fs::remove_file(self.dir.join("pending-v1"))?;
 +        sync_dir(&self.dir)?;
 +        fs::remove_dir_all(stage)?;
-+        Ok(())
++        Ok(None)
 +    }
 +
 +    fn merge_offline(
@@ -1695,6 +2553,43 @@ index 0000000..899455f
 +    }
 +
 +    #[test]
++    fn second_crash_during_editor_recovery_keeps_other_file_observations() {
++        let (dir, mut store, mut doc, first) = project();
++        let second = RelativePath::new("other.txt");
++        let other = dir.path().join(&second);
++        fs::write(&other, "base\n").unwrap();
++        doc.update_text("base\n", &second);
++        store.checkpoint(&mut doc).unwrap();
++        for path in [&first, &second] {
++            store.defer(path, "base\n", &doc.get_heads()).unwrap();
++            doc.update_text("base!\n", path);
++            store.commit(&mut doc, HashSet::new(), None).unwrap();
++            store.observations.insert(path.clone(), hash(b"base\n"));
++        }
++        store.save_editors().unwrap();
++        // Crash after the first file was installed but before its journal was retired.
++        let tx = pending(&store, &mut doc, &first);
++        fs::rename(store.dir.join(tx.stage).join("0"), dir.path().join(&first)).unwrap();
++        drop(store);
++        let recovered = Store::open(dir.path()).unwrap();
++        assert_eq!(recovered.editor_paths(), vec![second.clone()]);
++        drop(recovered);
++        // Crash again before the second file is reconciled. The user types an
++        // identical insertion on the still-unmodified second file.
++        fs::write(&other, "base!\n").unwrap();
++        let mut resumed = Store::open(dir.path()).unwrap();
++        let mut doc = resumed.load().unwrap();
++        resumed.finish_editor(&mut doc, &second).unwrap();
++        assert_eq!(fs::read_to_string(&other).unwrap(), "base!!\n");
++        assert_eq!(
++            fs::read_to_string(dir.path().join(first)).unwrap(),
++            "base!\n"
++        );
++        assert_eq!(resumed.load().unwrap().get_heads().len(), 2);
++        assert!(resumed.editor_paths().is_empty());
++    }
++
++    #[test]
 +    fn preserve_offline_change_before_uninstalled_replacement() {
 +        let (dir, store, mut doc, file) = project();
 +        doc.update_text("base\nremote\n", &file);
@@ -1732,7 +2627,7 @@ index 0000000..899455f
 +        let tx = pending(&store, &mut doc, &file);
 +        assert!(store.checkpoint(&mut doc).is_err());
 +        assert_eq!(fs::read(store.dir.join("doc")).unwrap(), saved);
-+        store.complete(tx).unwrap();
++        store.complete(tx, &mut doc).unwrap();
 +        assert_eq!(store.deadline(), Some(first));
 +        store.checkpoint_if_dirty(&mut doc);
 +        assert!(store.deadline().is_none());
@@ -1826,10 +2721,132 @@ index 0000000..899455f
 +    }
 +}
 diff --git a/crates/teamtype/src/editor_connection.rs b/crates/teamtype/src/editor_connection.rs
-index 56aa224..ac0a96d 100644
+index 56aa224..2dd340e 100644
 --- a/crates/teamtype/src/editor_connection.rs
 +++ b/crates/teamtype/src/editor_connection.rs
-@@ -175,6 +175,9 @@ impl EditorConnection {
+@@ -28,6 +28,8 @@ pub struct EditorConnection {
+     app_config: AppConfig,
+     /// There's one [`OTServer`] per open buffer.
+     ot_servers: HashMap<RelativePath, OTServer>,
++    // Editors identify buffers by the exact URI, including drive casing and escaping.
++    open_uris: HashMap<RelativePath, String>,
+     /// The name other people see.
+     username: Option<String>,
+ }
+@@ -39,6 +41,7 @@ impl EditorConnection {
+             username: app_config.username.clone(),
+             app_config,
+             ot_servers: HashMap::new(),
++            open_uris: HashMap::new(),
+         }
+     }
+
+@@ -47,6 +50,27 @@ impl EditorConnection {
+         self.ot_servers.contains_key(file_path)
+     }
+
++    pub fn open_files(&self) -> impl Iterator<Item = &RelativePath> {
++        self.ot_servers.keys()
++    }
++
++    pub fn correction(&self, path: &RelativePath, text: &str) -> Option<ComponentMessage> {
++        let before = self.ot_servers.get(path)?.current_content();
++        (before != text).then(|| ComponentMessage::Edit {
++            file_path: path.clone(),
++            delta: dissimilar::diff(before, text).into(),
++        })
++    }
++
++    fn editor_uri(&self, file_path: &RelativePath) -> String {
++        self.open_uris.get(file_path).cloned().unwrap_or_else(|| {
++            AbsolutePath::from_parts(&self.app_config.base_dir, file_path)
++                .expect("absolute project path")
++                .to_file_uri()
++                .to_string()
++        })
++    }
++
+     /// A message from inside is either an edit from another local editor or an edit that came
+     /// from another peer but is prepared to be applied to all components.
+     #[must_use]
+@@ -60,12 +84,8 @@ impl EditorConnection {
+                     debug!("Applying incoming CRDT patch for {file_path}");
+                     let rev_text_delta_for_editor = ot_server.apply_crdt_change(delta).expect("Failed to apply delta originating from another component to OT Server. Probably the delta is invalid.");
+
+-                    let uri = AbsolutePath::from_parts(&self.app_config.base_dir, file_path)
+-                        .expect("Should be able to construct absolute URI")
+-                        .to_file_uri();
+-
+                     vec![EditorProtocolMessageToEditor::Edit {
+-                        uri: uri.to_string(),
++                        uri: self.editor_uri(file_path),
+                         delta: rev_text_delta_for_editor.delta,
+                         revision: rev_text_delta_for_editor.revision,
+                     }]
+@@ -78,15 +98,10 @@ impl EditorConnection {
+                 cursor_id,
+                 cursor_state,
+             } => {
+-                let uri =
+-                    AbsolutePath::from_parts(&self.app_config.base_dir, &cursor_state.file_path)
+-                        .expect("Should be able to construct absolute URI")
+-                        .to_file_uri();
+-
+                 vec![EditorProtocolMessageToEditor::Cursor {
+                     userid: cursor_id.clone(),
+                     name: cursor_state.name.clone(),
+-                    uri: uri.to_string(),
++                    uri: self.editor_uri(&cursor_state.file_path),
+                     ranges: cursor_state.ranges.clone(),
+                 }]
+             }
+@@ -116,8 +131,9 @@ impl EditorConnection {
+
+         match message {
+             EditorProtocolMessageFromEditor::Open { uri, content } => {
+-                let uri = FileUri::try_from(uri.clone()).map_err(anyhow_err_to_protocol_err)?;
+-                let absolute_path = uri.to_absolute_path();
++                let absolute_path = FileUri::try_from(uri.clone())
++                    .map_err(anyhow_err_to_protocol_err)?
++                    .to_absolute_path();
+                 let relative_path =
+                     RelativePath::try_from_absolute(&self.app_config.base_dir, &absolute_path)
+                         .map_err(anyhow_err_to_protocol_err)?;
+@@ -143,7 +159,17 @@ impl EditorConnection {
+                     });
+                 }
+
++                let bytes = sandbox::read_file(&self.app_config.base_dir, &absolute_path)
++                    .map_err(anyhow_err_to_protocol_err)?;
++                if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
++                    return Err(EditorProtocolMessageError {
++                        code: -32602,
++                        message: "Cannot open binary data as text".into(),
++                        data: None,
++                    });
++                }
+                 let ot_server = OTServer::new(content.clone());
++                self.open_uris.insert(relative_path.clone(), uri.clone());
+                 self.ot_servers.insert(relative_path.clone(), ot_server);
+
+                 Ok((
+@@ -162,7 +188,14 @@ impl EditorConnection {
+                         .map_err(anyhow_err_to_protocol_err)?;
+
+                 debug!("Got a 'close' message for {relative_path}");
+-                self.ot_servers.remove(&relative_path);
++                if self.ot_servers.remove(&relative_path).is_none() {
++                    return Err(EditorProtocolMessageError {
++                        code: -1,
++                        message: "File not open".into(),
++                        data: None,
++                    });
++                }
++                self.open_uris.remove(&relative_path);
+
+                 Ok((
+                     ComponentMessage::Close {
+@@ -175,6 +208,9 @@ impl EditorConnection {
                  uri,
                  revision,
                  delta,
@@ -1839,7 +2856,7 @@ index 56aa224..ac0a96d 100644
              } => {
                  debug!(
                      "Handling RevDelta from editor: revision {:#?}, delta {:#?}",
-@@ -207,8 +210,8 @@ impl EditorConnection {
+@@ -207,8 +243,8 @@ impl EditorConnection {
                      delta: delta.clone(),
                  };
 
@@ -1850,7 +2867,24 @@ index 56aa224..ac0a96d 100644
                  else {
                      return Err(EditorProtocolMessageError {
                          code: -1,
-@@ -240,6 +243,13 @@ impl EditorConnection {
+@@ -219,12 +255,13 @@ impl EditorConnection {
+                     });
+                 };
+
+-                let uri = AbsolutePath::from_parts(&self.app_config.base_dir, &relative_path)
+-                    .expect("Should be able to construct absolute URI")
+-                    .to_file_uri();
++                let uri = self.editor_uri(&relative_path);
+
+                 let messages_to_editor = rev_deltas_for_editor
+                     .into_iter()
++                    // An editor can reject an empty save notification. Never
++                    // keep retrying an operation that changes no characters.
++                    .filter(|item| !delta.0.is_empty() || !item.delta.0.is_empty())
+                     .map(|rev_delta_for_editor| EditorProtocolMessageToEditor::Edit {
+                         uri: uri.to_string(),
+                         delta: rev_delta_for_editor.delta,
+@@ -240,6 +277,13 @@ impl EditorConnection {
                      messages_to_editor,
                  ))
              }
@@ -1864,9 +2898,40 @@ index 56aa224..ac0a96d 100644
              EditorProtocolMessageFromEditor::Cursor { uri, ranges } => {
                  let uri = FileUri::try_from(uri.clone()).map_err(anyhow_err_to_protocol_err)?;
                  let absolute_path = uri.to_absolute_path();
-@@ -343,6 +353,10 @@ mod tests {
+@@ -298,6 +342,9 @@ mod tests {
+         let dir = tempdir().expect("Failed to create temp directory");
+         let file = dir.path().join("file");
+         fs::write(&file, "hello").expect("Failed to write file");
++        let uri = url::Url::from_file_path(&file).unwrap().to_string();
++        #[cfg(windows)]
++        let uri = format!("file:///{}%3A{}", uri[8..9].to_lowercase(), &uri[10..]);
+
+         let app_config = AppConfig {
+             base_dir: dir.path().to_path_buf(),
+@@ -309,7 +356,7 @@ mod tests {
+         // Editor opens the file.
+         let result =
+             editor_connection.message_from_editor(&EditorProtocolMessageFromEditor::Open {
+-                uri: format!("file://{}", file.display()),
++                uri: uri.clone(),
+                 content: "initial content".to_string(),
+             });
+         assert_eq!(
+@@ -332,7 +379,7 @@ mod tests {
+         assert_eq!(
+             result,
+             vec![EditorProtocolMessageToEditor::Edit {
+-                uri: format!("file://{}", file.display()),
++                uri: uri.clone(),
+                 revision: 0,
+                 delta: ed_delta_single((0, 1), (0, 1), "x")
+             }]
+@@ -341,8 +388,12 @@ mod tests {
+         // Editor sends an edit.
+         let result =
              editor_connection.message_from_editor(&EditorProtocolMessageFromEditor::Edit {
-                 uri: format!("file://{}", file.display()),
+-                uri: format!("file://{}", file.display()),
++                uri: uri.clone(),
                  revision: 0,
 +                operation_id: None,
 +                base_hash: None,
@@ -1875,6 +2940,15 @@ index 56aa224..ac0a96d 100644
                  delta: ed_delta_single((0, 3), (0, 3), "y"),
              });
          let (inside_message, messages_to_editor) = result.unwrap();
+@@ -357,7 +408,7 @@ mod tests {
+         assert_eq!(
+             messages_to_editor,
+             vec![EditorProtocolMessageToEditor::Edit {
+-                uri: format!("file://{}", file.display()),
++                uri,
+                 revision: 1,
+                 delta: ed_delta_single((0, 1), (0, 1), "x") // Delta is still the
+                                                             // same.
 diff --git a/crates/teamtype/src/editor_protocol.rs b/crates/teamtype/src/editor_protocol.rs
 index 6db043b..dc15d7a 100644
 --- a/crates/teamtype/src/editor_protocol.rs
@@ -2083,14 +3157,16 @@ index 0000000..fb927ab
 +    }
 +}
 diff --git a/crates/teamtype/src/lib.rs b/crates/teamtype/src/lib.rs
-index 141022a..6ef2c75 100644
+index 141022a..3cbbaed 100644
 --- a/crates/teamtype/src/lib.rs
 +++ b/crates/teamtype/src/lib.rs
-@@ -9,9 +9,11 @@
+@@ -9,9 +9,13 @@
  pub mod config;
  pub mod daemon;
  pub mod document;
 +mod durable;
++#[doc(hidden)]
++pub use durable::editor_observer_entry;
  pub mod editor;
  pub mod editor_connection;
  pub mod editor_protocol;
@@ -2099,10 +3175,27 @@ index 141022a..6ef2c75 100644
  pub mod logging;
  pub mod ot;
 diff --git a/crates/teamtype/src/main.rs b/crates/teamtype/src/main.rs
-index eb749b4..22e0390 100644
+index eb749b4..bdfd4df 100644
 --- a/crates/teamtype/src/main.rs
 +++ b/crates/teamtype/src/main.rs
-@@ -70,7 +70,7 @@ async fn main() -> Result<()> {
+@@ -43,8 +43,15 @@ fn has_teamtype_directory(dir: &Path) -> bool {
+     sandbox::exists(dir, &teamtype_dir).expect("Failed to check") && teamtype_dir.is_dir()
+ }
+
++fn main() -> Result<()> {
++    if teamtype::editor_observer_entry()? {
++        return Ok(());
++    }
++    run()
++}
++
+ #[tokio::main]
+-async fn main() -> Result<()> {
++async fn run() -> Result<()> {
+     let default_panic = panic::take_hook();
+     panic::set_hook(Box::new(move |info| {
+         default_panic(info);
+@@ -70,7 +77,7 @@ async fn main() -> Result<()> {
      // will go away but the remote networking connections would stay up! This is a fundamental issue
      // with the daemon module and merits refactoring so the long running socket and network
      // listeners properly listen to the mpsc channel or receive and process a cancellation token.
@@ -2111,7 +3204,7 @@ index eb749b4..22e0390 100644
          Commands::Client => return run_client(directory.clone()).await,
          Commands::Join { .. } => {
              let join_config = parse_join_config(cli.command, directory.clone()).await?;
-@@ -83,12 +83,12 @@ async fn main() -> Result<()> {
+@@ -83,12 +90,12 @@ async fn main() -> Result<()> {
      }?;
 
      trap_shutdown().await;
@@ -2292,6 +3385,342 @@ index 204693c..46d294c 100644
          #[traced_test]
          #[test]
          fn routes_operations_through_server() {
+diff --git a/crates/teamtype/src/path.rs b/crates/teamtype/src/path.rs
+index e0a3a07..30f1091 100644
+--- a/crates/teamtype/src/path.rs
++++ b/crates/teamtype/src/path.rs
+@@ -27,8 +27,11 @@ impl AbsolutePath {
+     }
+
+     pub fn to_file_uri(&self) -> FileUri {
+-        FileUri::try_from(format!("file://{}", self.0.display()))
+-            .expect("Should be able to create File URI from absolute path")
++        FileUri(
++            Url::from_file_path(&self.0)
++                .expect("absolute file path")
++                .to_string(),
++        )
+     }
+ }
+
+diff --git a/crates/teamtype/src/peer.rs b/crates/teamtype/src/peer.rs
+index 339245e..11c6f26 100644
+--- a/crates/teamtype/src/peer.rs
++++ b/crates/teamtype/src/peer.rs
+@@ -9,15 +9,17 @@
+ use std::fs::{self, File, OpenOptions};
+ use std::io::{Read, Write};
+ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+-use std::path::Path;
++use std::path::{Path, PathBuf};
+ use std::str::FromStr;
+ use std::time::Duration;
+
+ use anyhow::bail;
+ use anyhow::{Context, Result};
+ use async_trait::async_trait;
++use futures::StreamExt;
++use iroh::discovery::Discovery;
+ use iroh::discovery::dns::DnsDiscovery;
+-use iroh::discovery::pkarr::PkarrPublisher;
++use iroh::discovery::pkarr::{PkarrPublisher, PkarrResolver};
+ use iroh::endpoint::{Connection as IrohEndpointConnection, RecvStream, RelayMode, SendStream};
+ use iroh::{Endpoint, NodeAddr, PublicKey, RelayMap, RelayUrl, SecretKey};
+ use postcard::{from_bytes, to_allocvec};
+@@ -28,12 +30,31 @@ use tracing::{debug, info, warn};
+ use url::Url;
+
+ use self::sync::{Connection, PeerMessage, SyncActor};
+-use crate::config::AppConfig;
++use crate::config::{self, AppConfig};
+ use crate::daemon::DocumentActorHandle;
++use crate::durable::atomic_write;
+
+ mod sync;
+
+ const ALPN: &[u8] = b"/teamtype/0";
++const ROUTE: &str = ".teamtype/peer-route-v1";
++const PORTS: &str = ".teamtype/udp-ports-v1";
++
++fn cached<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
++    let metadata = path.symlink_metadata().ok()?;
++    if !metadata.is_file() || metadata.len() > 65536 {
++        return None;
++    }
++    serde_json::from_slice(&fs::read(path).ok()?).ok()
++}
++
++fn save_hint(path: &Path, value: &impl serde::Serialize) {
++    if let Ok(data) = serde_json::to_vec(value)
++        && let Err(error) = atomic_write(path, &data)
++    {
++        debug!("Could not persist connection hint: {error}");
++    }
++}
+
+ struct SecretAddress {
+     node_addr: NodeAddr,
+@@ -79,6 +100,18 @@ impl ConnectionManager {
+
+         let (endpoint, my_passphrase) = Self::build_endpoint(app_config, base_dir).await?;
+
++        // Older peers resolve only DNS and exit on the first failed lookup.
++        // Report publication separately so local editors and LAN peers can
++        // start immediately even when the public discovery service is down.
++        if app_config.is_host() && app_config.emit_secret_address {
++            let dns = app_config
++                .iroh_dns_domain
++                .clone()
++                .map_or_else(DnsDiscovery::n0_dns, DnsDiscovery::new);
++            info!("Checking share address via DNS.");
++            tokio::spawn(Self::check_publication(endpoint.clone(), dns));
++        }
++
+         let secret_address = format!("{}#{}", endpoint.node_id(), my_passphrase);
+
+         let mut actor = EndpointActor::new(
+@@ -87,6 +120,7 @@ impl ConnectionManager {
+             message_tx.clone(),
+             document_handle,
+             my_passphrase,
++            base_dir.join(ROUTE),
+         );
+
+         tokio::spawn(async move { actor.run().await });
+@@ -102,6 +136,40 @@ impl ConnectionManager {
+         &self.secret_address
+     }
+
++    async fn check_publication(endpoint: Endpoint, dns: DnsDiscovery) {
++        let check = async {
++            // Allow the publisher to submit the initial record before a
++            // lookup can populate the resolver's negative cache.
++            sleep(Duration::from_secs(2)).await;
++            loop {
++                let Some(mut results) = dns.resolve(endpoint.clone(), endpoint.node_id()) else {
++                    return false;
++                };
++                if let Some(Ok(item)) = results.next().await
++                    && let Ok(local) = endpoint.node_addr().await
++                {
++                    let published = item.into_node_addr();
++                    if (local.relay_url.is_some() && published.relay_url == local.relay_url)
++                        || !published
++                            .direct_addresses
++                            .is_disjoint(&local.direct_addresses)
++                    {
++                        return true;
++                    }
++                }
++                sleep(Duration::from_secs(2)).await;
++            }
++        };
++        if matches!(
++            tokio::time::timeout(Duration::from_secs(14), check).await,
++            Ok(true)
++        ) {
++            info!("Share address confirmed via DNS.");
++        } else {
++            info!("Share address unconfirmed via DNS. Older clients may need to retry.");
++        }
++    }
++
+     pub async fn connect(&self, secret_address: String) -> Result<()> {
+         let (response_tx, response_rx) = oneshot::channel();
+
+@@ -119,16 +187,54 @@ impl ConnectionManager {
+         Ok(())
+     }
+
++    // A previously joined project has a local history. Reconnect in the
++    // background so discovery outages cannot shut down offline editing.
++    pub(crate) async fn resume(&self, address: &str) -> Result<()> {
++        self.message_tx
++            .send(EndpointMessage::Connect {
++                secret_address: SecretAddress::from_str(address)?,
++                response_tx: None,
++                previous_attempts: 0,
++            })
++            .await
++            .map_err(|_| anyhow::anyhow!("Peer task stopped"))
++    }
++
+     async fn build_endpoint(
+         app_config: &AppConfig,
+         base_dir: &Path,
+     ) -> Result<(Endpoint, SecretKey)> {
+         let (secret_key, my_passphrase) = Self::get_keypair(base_dir);
++        let local_id = secret_key.public();
+
+         let mut builder = Endpoint::builder()
+             .secret_key(secret_key)
+             .alpns(vec![ALPN.to_vec()]);
+
++        // Reuse the port that other nodes learned. Iroh falls back to a free
++        // port if it has since been taken by another application.
++        if let Some((id, v4, v6)) = cached::<(PublicKey, u16, u16)>(&base_dir.join(PORTS))
++            && id == local_id
++        {
++            builder = builder
++                .bind_addr_v4(std::net::SocketAddrV4::new(
++                    std::net::Ipv4Addr::UNSPECIFIED,
++                    v4,
++                ))
++                .bind_addr_v6(std::net::SocketAddrV6::new(
++                    std::net::Ipv6Addr::UNSPECIFIED,
++                    v6,
++                    0,
++                    0,
++                ));
++        }
++        if let Some(config::Peer::SecretAddress(ref address)) = app_config.peer
++            && let Some(route) = cached::<NodeAddr>(&base_dir.join(ROUTE))
++            && route.node_id == SecretAddress::from_str(address)?.node_addr.node_id
++        {
++            builder = builder.known_nodes(vec![route]);
++        }
++
+         if let Some(iroh_relay) = &app_config.iroh_relay {
+             let relay_url = RelayUrl::from_str(iroh_relay)?;
+             let relay_map = RelayMap::from(relay_url);
+@@ -145,18 +251,32 @@ impl ConnectionManager {
+
+         if let Some(iroh_pkarr_relay) = &app_config.iroh_pkarr_relay {
+             let iroh_pkarr_relay_url = Url::parse(iroh_pkarr_relay)?;
+-            builder = builder.add_discovery(|secret_key| {
+-                Some(PkarrPublisher::new(
+-                    secret_key.clone(),
+-                    iroh_pkarr_relay_url,
+-                ))
+-            });
++            let resolver = PkarrResolver::new(iroh_pkarr_relay_url.clone());
++            builder = builder
++                .add_discovery(move |_| Some(resolver))
++                .add_discovery(|secret_key| {
++                    Some(PkarrPublisher::new(
++                        secret_key.clone(),
++                        iroh_pkarr_relay_url,
++                    ))
++                });
+         } else {
+             builder = builder
+                 .add_discovery(|secret_key| Some(PkarrPublisher::n0_dns(secret_key.clone())));
++            if app_config.iroh_dns_domain.is_none() {
++                builder = builder.add_discovery(|_| Some(PkarrResolver::n0_dns()));
++                if std::env::var("TEAMTYPE_LOCAL_DISCOVERY").as_deref() != Ok("0") {
++                    builder = builder.discovery_local_network();
++                }
++            }
+         }
+
+         let endpoint = builder.bind().await?;
++        let (v4, v6) = endpoint.bound_sockets();
++        save_hint(
++            &base_dir.join(PORTS),
++            &(local_id, v4.port(), v6.map_or(0, |a| a.port())),
++        );
+
+         Ok((endpoint, my_passphrase))
+     }
+@@ -237,6 +357,7 @@ struct EndpointActor {
+     message_tx: mpsc::Sender<EndpointMessage>,
+     document_handle: DocumentActorHandle,
+     my_passphrase: SecretKey,
++    route: PathBuf,
+ }
+
+ impl EndpointActor {
+@@ -246,6 +367,7 @@ impl EndpointActor {
+         message_tx: mpsc::Sender<EndpointMessage>,
+         document_handle: DocumentActorHandle,
+         my_passphrase: SecretKey,
++        route: PathBuf,
+     ) -> Self {
+         Self {
+             endpoint,
+@@ -253,6 +375,7 @@ impl EndpointActor {
+             message_tx,
+             document_handle,
+             my_passphrase,
++            route,
+         }
+     }
+
+@@ -264,23 +387,56 @@ impl EndpointActor {
+                 previous_attempts,
+             } => {
+                 let node_addr = secret_address.node_addr.clone();
+-                let connect_result = self.endpoint.connect(node_addr, ALPN).await;
++                let connect_result = tokio::time::timeout(
++                    Duration::from_secs(12),
++                    self.endpoint.connect(node_addr, ALPN),
++                )
++                .await
++                .context("Peer connection attempt timed out")
++                .and_then(|r| r);
+                 let conn = match connect_result {
+                     Ok(conn) => conn,
+                     Err(err) => {
+-                        if let Some(response_tx) = response_tx {
+-                            response_tx
+-                                .send(Err(err))
+-                                .expect("Connect receiver dropped");
++                        let sender = self.message_tx.clone();
++                        if let Some(reply) = response_tx {
++                            // A new share can be listening before the discovery
++                            // service has published its address. Returning the first
++                            // error would shut down the join process and its retry task.
++                            if previous_attempts >= 3 || reply.is_closed() {
++                                let _ = reply.send(Err(err));
++                            } else {
++                                let delay = Duration::from_secs(2 << previous_attempts);
++                                warn!("Initial peer connection failed. Retrying in {delay:?}.");
++                                tokio::spawn(async move {
++                                    sleep(delay).await;
++                                    if !reply.is_closed() {
++                                        let _ = sender
++                                            .send(EndpointMessage::Connect {
++                                                secret_address,
++                                                response_tx: Some(reply),
++                                                previous_attempts: previous_attempts + 1,
++                                            })
++                                            .await;
++                                    }
++                                });
++                            }
++                        } else {
++                            tokio::spawn(Self::reconnect(
++                                sender,
++                                secret_address,
++                                previous_attempts,
++                            ));
+                         }
+-                        Self::reconnect(self.message_tx.clone(), secret_address, previous_attempts)
+-                            .await
+-                            .expect("Failed to initiate reconnection");
+-                        // Not really Ok, but Ok enough.
+                         return Ok(());
+                     }
+                 };
+
++                if let Some(info) = self.endpoint.remote_info(secret_address.node_addr.node_id) {
++                    let addr = NodeAddr::from(info);
++                    if !addr.is_empty() {
++                        save_hint(&self.route, &addr);
++                    }
++                }
+                 info!(
+                     "Connected to peer: {}",
+                     conn.remote_node_id()
+@@ -288,7 +444,7 @@ impl EndpointActor {
+                 );
+
+                 if let Some(response_tx) = response_tx {
+-                    response_tx.send(Ok(())).expect("Connect receiver dropped");
++                    let _ = response_tx.send(Ok(()));
+                 }
+
+                 let document_handle_clone = self.document_handle.clone();
 diff --git a/crates/teamtype/src/sandbox.rs b/crates/teamtype/src/sandbox.rs
 index a987a1b..9fbc988 100644
 --- a/crates/teamtype/src/sandbox.rs
@@ -2373,17 +3802,19 @@ index 0569089..0f161d0 100644
                          // MacOS doesn't give us details on moving a file, so we need to infer what
                          // happened.
 diff --git a/vscode-plugin/src/extension.ts b/vscode-plugin/src/extension.ts
-index 8155627..7fbc694 100644
+index 8155627..41cc83b 100644
 --- a/vscode-plugin/src/extension.ts
 +++ b/vscode-plugin/src/extension.ts
-@@ -8,6 +8,7 @@ import * as cp from "child_process"
+@@ -8,7 +8,8 @@ import * as cp from "child_process"
  import * as rpc from "vscode-jsonrpc/node"
  import * as path from "path"
  import * as fs from "fs"
+-var Mutex = require("async-mutex").Mutex
 +import {createHash, randomUUID} from "node:crypto"
- var Mutex = require("async-mutex").Mutex
++import {Mutex} from "async-mutex"
 
  import {setCursor, getCursorInfo, drawCursors} from "./cursor"
+
 @@ -46,6 +47,10 @@ interface Edit {
      uri: string
      revision: number
@@ -2395,7 +3826,7 @@ index 8155627..7fbc694 100644
  }
 
  interface Cursor {
-@@ -71,8 +76,15 @@ interface Configuration {
+@@ -71,8 +76,16 @@ interface Configuration {
  }
 
  interface DocumentOTState {
@@ -2406,12 +3837,13 @@ index 8155627..7fbc694 100644
 +    version: number
 +    opening?: Promise<void>
 +    acknowledged?: Promise<boolean>
++    pending?: Edit[]
 +    closing?: boolean
 +    lastRequest?: string
  }
 
  class Client {
-@@ -110,6 +122,15 @@ class Client {
+@@ -110,6 +123,15 @@ class Client {
          )
 
          this.connection.onNotification("edit", (edit) => processEditFromDaemon(this, edit))
@@ -2427,35 +3859,48 @@ index 8155627..7fbc694 100644
          this.connection.onNotification("cursor", processCursorFromDaemon)
 
          // Start the connection
-@@ -120,10 +141,11 @@ class Client {
+@@ -120,10 +142,21 @@ class Client {
  let configurations: {[key: string]: Configuration} = {}
  let clients: Client[] = []
 
 -// TODO: if we load from disk, this will also cause edits :-/
  let t0 = Date.now()
- const mutex = new Mutex()
+-const mutex = new Mutex()
 -let expectedContentAfterRemoteEdit: string | null = null
++// An open request or an applyEdit in one file must not delay another file.
++// Reopening the same URI still has to wait for the old close request.
++const mutexes = new Map<string, Mutex>()
++function mutexFor(uri: string): Mutex {
++    let lock = mutexes.get(uri)
++    if (!lock) {
++        lock = new Mutex()
++        mutexes.set(uri, lock)
++    }
++    return lock
++}
 +// Only events from this buffer belong to its pending workspace.applyEdit.
 +type Snapshot = {version: number; text: string; changes: readonly vscode.TextDocumentContentChangeEvent[]; reload: boolean}
 +const applying = new WeakMap<vscode.TextDocument, Snapshot[]>()
 
  const openType = new rpc.RequestType<{uri: string; content: string}, string, void>("open")
  const closeType = new rpc.RequestType<{uri: string}, string, void>("close")
-@@ -234,9 +256,12 @@ export function contentAfterEdits(document: vscode.TextDocument, edits: vscode.T
+@@ -234,9 +267,13 @@ export function contentAfterEdits(document: vscode.TextDocument, edits: vscode.T
  }
 
  async function processEditFromDaemon(client: Client, edit: Edit) {
 +    const state = client.ot_states[edit.uri]
 +    if (!state) return
      try {
-         await mutex.runExclusive(async () => {
+-        await mutex.runExclusive(async () => {
 -            let revision = client.ot_states[edit.uri].revision
-+            if (client.ot_states[edit.uri] !== state || state.closing || state.opening) return
++        await mutexFor(edit.uri).runExclusive(async () => {
++            await state.opening
++            if (client.ot_states[edit.uri] !== state || state.closing) return
 +            const revision = state.revision
              if (edit.revision !== revision.editor) {
                  debug(`Received edit for revision ${edit.revision} (!= ${revision.editor}), ignoring`)
                  return
-@@ -247,33 +272,42 @@ async function processEditFromDaemon(client: Client, edit: Edit) {
+@@ -247,33 +284,42 @@ async function processEditFromDaemon(client: Client, edit: Edit) {
              const uri = edit.uri
 
              const document = documentForUri(uri)
@@ -2524,7 +3969,7 @@ index 8155627..7fbc694 100644
                      }
                  }
              } else {
-@@ -312,27 +346,6 @@ async function processCursorFromDaemon(cursor: CursorFromDaemon) {
+@@ -312,27 +358,6 @@ async function processCursorFromDaemon(cursor: CursorFromDaemon) {
      }
  }
 
@@ -2552,7 +3997,7 @@ index 8155627..7fbc694 100644
  function findOrCreateClient(name: string, directory: string): Client {
      // We re-use clients for configs with the same name and directory.
      for (let client of clients) {
-@@ -354,19 +367,28 @@ function activateConfigForTextDocument(name: string, document: vscode.TextDocume
+@@ -354,19 +379,28 @@ function activateConfigForTextDocument(name: string, document: vscode.TextDocume
      const uri = document.uri.toString()
      debug("OPEN " + decodeURI(uri))
      const content = document.getText()
@@ -2571,7 +4016,7 @@ index 8155627..7fbc694 100644
 +    if (previous) {
 +        // Queue the snapshot taken at reopen, even if the old close is still
 +        // blocked on an earlier open. Later typing is queued behind this task.
-+        void mutex.runExclusive(() => beginOpen(client, uri, state))
++        void mutexFor(uri).runExclusive(() => beginOpen(client, uri, state))
 +    } else {
 +        beginOpen(client, uri, state)
 +    }
@@ -2593,52 +4038,71 @@ index 8155627..7fbc694 100644
          })
  }
 
-@@ -383,6 +405,7 @@ async function processUserOpen(document: vscode.TextDocument) {
+@@ -383,6 +417,7 @@ async function processUserOpen(document: vscode.TextDocument) {
              const directory = findMarkerDirectory(path.dirname(filename), rootMarker)
              if (directory) {
                  activateConfigForTextDocument(name, document, directory)
-+                return
++                break
              }
          }
      }
-@@ -399,74 +422,112 @@ function clientTracksDocument(client: Client, document: vscode.TextDocument): bo
+@@ -399,104 +434,152 @@ function clientTracksDocument(client: Client, document: vscode.TextDocument): bo
  function processUserClose(document: vscode.TextDocument) {
      for (let client of clientsForDocument(document)) {
          const uri = document.uri.toString()
 -        client.connection.sendRequest(closeType, {uri})
--
--        delete client.ot_states[uri]
 +        if (client.ot_states[uri].document === document) client.ot_states[uri].closing = true
-+        void mutex.runExclusive(async () => {
++        const lock = mutexFor(uri)
++        void lock.runExclusive(async () => {
 +            const state = client.ot_states[uri]
 +            if (!state || state.document !== document) return
 +            await state.opening
 +            if (client.ot_states[uri] !== state) return
++            await state.acknowledged
 +            delete client.ot_states[uri]
 +            void client.connection.sendRequest(closeType, {uri}).catch(e => debug(String(e)))
++        }).finally(() => {
++            if (!lock.isLocked() && mutexes.get(uri) === lock) mutexes.delete(uri)
 +        })
-     }
- }
++    }
++}
 
--function isRemoteEdit(event: vscode.TextDocumentChangeEvent): boolean {
--    let actualContent = event.document.getText()
--    return actualContent === expectedContentAfterRemoteEdit
+-        delete client.ot_states[uri]
 +function sendDelta(client: Client, uri: string, delta: Delta[], diskReload = false) {
 +    const state = client.ot_states[uri]
 +    const revision = state.revision
 +    const request = {uri, revision: revision.daemon, delta, operationId: randomUUID(), diskReload, saveEmpty:true,
 +        baseHash: createHash("sha256").update(state.text).digest("hex")}
 +    state.lastRequest = request.operationId
-+    const ack = client.connection.sendRequest(editType, request).then(() => true).catch((e) => {
-+        vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
-+        return false
-+    })
-+    // The daemon handles requests in order and checks the full base of each
-+    // operation. A previous rejection must not disable all future saves.
-+    state.acknowledged = ack
++    const pending = state.pending ??= []
++    pending.push(request)
++    const send = async () => {
++        // Every later request depends on this exact base. Keep failed requests
++        // at the front, including their IDs, until the daemon acknowledges them.
++        while (pending.length) {
++            const first = pending[0]
++            try {
++                await client.connection.sendRequest(editType, first)
++            } catch (e) {
++                vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
++                try {
++                    await client.connection.sendRequest(editType, first)
++                } catch {
++                    return false
++                }
++            }
++            pending.shift()
++            if (first === request) break
++        }
++        return true
+     }
++    state.acknowledged = state.acknowledged ? state.acknowledged.then(send) : send()
 +    revision.editor += 1
-+}
-+
+ }
+
+-function isRemoteEdit(event: vscode.TextDocumentChangeEvent): boolean {
+-    let actualContent = event.document.getText()
+-    return actualContent === expectedContentAfterRemoteEdit
 +function saveAcknowledged(client: Client, document: vscode.TextDocument, state: DocumentOTState) {
 +    const version = state.version
 +    const uri = document.uri.toString()
@@ -2763,7 +4227,7 @@ index 8155627..7fbc694 100644
 -                vscode.window.showErrorMessage(`Error while sending edit to Teamtype daemon: ${e}`)
 -            })
 +    for (const client of active) {
-+        mutex.runExclusive(async () => {
++        mutexFor(document.uri.toString()).runExclusive(async () => {
 +            const state = client.ot_states[document.uri.toString()]
 +            if (!state || state.document !== document) return
 +            await state.opening
@@ -2774,10 +4238,28 @@ index 8155627..7fbc694 100644
      }
  }
 
-@@ -481,24 +542,6 @@ function processSelection(event: vscode.TextEditorSelectionChangeEvent) {
+ function processSelection(event: vscode.TextEditorSelectionChangeEvent) {
+-    for (let client of clientsForDocument(event.textEditor.document)) {
+-        let uri = event.textEditor.document.uri.toString()
+-        let content = client.ot_states[uri].content
+-        let ranges = event.selections.map((s) => {
+-            return vsCodeRangeToTeamtypeRange(content, s)
++    const document = event.textEditor.document
++    const uri = document.uri.toString()
++    const ranges = []
++    for (const range of event.selections) {
++        if (range.end.line >= document.lineCount || range.start.line >= document.lineCount) return
++        const start = document.lineAt(range.start.line).text
++        const end = document.lineAt(range.end.line).text
++        if (range.start.character > start.length || range.end.character > end.length) return
++        ranges.push({
++            start: {line: range.start.line, character: UTF16CodeUnitOffsetToCharOffset(range.start.character, start)},
++            end: {line: range.end.line, character: UTF16CodeUnitOffsetToCharOffset(range.end.character, end)},
+         })
+-        client.connection.sendNotification(cursorType, {uri, ranges})
      }
- }
-
+-}
+-
 -function vsCodeChangeEventToTeamtypeEdits(client: Client, event: vscode.TextDocumentChangeEvent): Edit[] {
 -    let document = event.document
 -    let uri = document.uri.toString()
@@ -2792,14 +4274,14 @@ index 8155627..7fbc694 100644
 -        let delta = vsCodeChangeToTeamtypeDelta(content, change)
 -        let theEdit: Edit = {uri, revision: revision.daemon, delta: [delta]}
 -        edits.push(theEdit)
--    }
++    for (const client of clientsForDocument(document)) {
++        client.connection.sendNotification(cursorType, {uri, ranges})
+     }
 -    return edits
--}
--
+ }
+
  function vsCodeChangeToTeamtypeDelta(content: string[], change: vscode.TextDocumentContentChangeEvent): Delta {
-     return {
-         range: vsCodeRangeToTeamtypeRange(content, change.range),
-@@ -541,10 +584,6 @@ function die(text: string): never {
+@@ -541,10 +624,6 @@ function die(text: string): never {
      throw new Error(text)
  }
 

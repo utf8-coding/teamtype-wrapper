@@ -49,7 +49,7 @@ ssh -T teamtype-admin list
 | `restarttt thesis` | 重启 `thesis` 的同步服务，沿用共享码。省略项目名时，重启所有正在运行的项目。 |
 | `code thesis` | 导出正在运行的项目的当前码，可重复导出。 |
 | `rename old-name new-name` | 移动项目目录并切换同步服务。新名字已占用时命令会拒绝。正在同步的项目会短暂中断，成员沿用共享码和本地目录。 |
-| `reset-code thesis` | 保留项目文件，生成新的同步身份和共享码。继续协作的成员用新码从空目录加入。 |
+| `reset-code thesis` | 更换项目密钥和共享码，保留项目文件、Automerge 历史和待恢复的修改。继续协作的成员用新码从空目录加入。 |
 | `delete thesis` | 停止同步并把项目移到服务器的 `/home/tt/teamtype_share/.trash/`。 |
 
 新建项目的 `.teamtypeignore` 默认忽略 `.vscode/`、`.latex-build/`、LaTeX 中间文件等本机配置和构建产物。VS Code 的 `.vscode/` 配置按成员本机维护，不参与同步。
@@ -82,7 +82,7 @@ fi
 
 先在管理员电脑生成 Ed25519 密钥对（`ssh-keygen -t ed25519 -f ./tt-admin`），只把公钥 `tt-admin.pub` 传到服务器。在服务器准备好本仓库的 `deploy/` 和 `templates/` 后运行 `sudo bash deploy/bootstrap ./tt-admin.pub`（也可按仓库 README 的单行下载并执行）。脚本会在首次部署时下载并校验 `utf8-coding/utf8coding-fix` 的 Linux 预编译包，配置 `tt`、`/usr/local/bin/teamtype-admin`、systemd 用户服务模板和每日自动更新。项目放在 `/home/tt/teamtype_share/`，新项目用这里的 `.templates/latex.ignore` 生成 `.teamtypeignore`，并复制 `.templates/tt-prune.sh`。
 
-`teamtype-update-check.timer` 每天检查 `utf8-coding/utf8coding-fix` 的新版 Linux Beta 和正式版，跳过 Canary，更新后逐个重启运行中的项目，重启失败会恢复旧程序。更新失败时查看日志：
+`teamtype-update-check.timer` 每天检查 `utf8-coding/utf8coding-fix` 的新版 Linux Beta 和正式版，跳过 Windows Alpha 和 Canary。更新后逐个重启运行中的项目，重启失败会恢复旧程序。更新失败时用以下命令查看日志。
 
 ```sh
 sudo journalctl -u teamtype-update-check.service -p err

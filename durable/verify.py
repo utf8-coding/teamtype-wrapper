@@ -16,7 +16,9 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(repo / 'skill/teamtype-edit/scripts'))
-from teamtype_wrapper import TeamtypeError, edit_file
+from teamtype_wrapper import TeamtypeError, edit_file, read_file
+
+__all__ = ['Peer', 'TeamtypeError', 'edit_file', 'read_file', 'repo', 'wait_for']
 
 
 def wait_for(condition, name, timeout=12):
@@ -58,6 +60,24 @@ class Peer:
         match = re.search(rb'[a-f0-9]{64}#[a-f0-9]{64}', self.log.read_bytes())
         return match and match.group()
 
+    def wait_published(self):
+        if b'Checking share address via DNS.' not in self.log.read_bytes():
+            time.sleep(5)  # Older hosts have no publication status.
+            return
+        wait_for(lambda: b'Share address confirmed via DNS.' in self.log.read_bytes()
+                 or b'Share address unconfirmed via DNS.' in self.log.read_bytes(), 'DNS publication status', 18)
+        if b'Share address unconfirmed via DNS.' in self.log.read_bytes():
+            print('Host DNS publication unconfirmed before join', file=sys.stderr)
+
+    def wait_connected(self):
+        def connected():
+            log = self.log.read_bytes()
+            if self.proc.poll() is not None:
+                reason = 'discovery failed' if b'discovery' in log.lower() else 'join exited'
+                raise RuntimeError(f'{reason} before peer connection (exit {self.proc.returncode})')
+            return b'Connected to peer:' in log
+        wait_for(connected, 'join connection', 35)
+
     def stop(self, sig=signal.SIGINT, *, stock_cleanup=False):
         self.proc.send_signal(sig)
         status = self.proc.wait(5)
@@ -84,7 +104,7 @@ class Peer:
             sock.settimeout(4)
             sock.connect(str(self.socket))
             with sock.makefile('rb') as stream:
-                def call(method, read=True, notification=None, **params):
+                def call(method, read=True, notification=None, on_notification=None, **params):
                     # Reuse the JSON-RPC ID deliberately. It is only a response correlation ID.
                     msg = {'jsonrpc': '2.0', 'id': 42, 'method': method,
                            'params': {'uri': self.path.as_uri(), **params}}
@@ -94,6 +114,8 @@ class Peer:
                         if not response:
                             return None
                         result = json.loads(response)
+                        if on_notification and 'method' in result:
+                            on_notification(result)
                         if notification and result.get('method') == notification:
                             return result
                         if result.get('id') == 42:
@@ -109,7 +131,7 @@ def local(root, binary):
         p.start()
         key = p.address()
         second = subprocess.run([binary, 'share', '--no-join-code', '--username', 'second'],
-                                cwd=p.root, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+                                cwd=p.root, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=False)
         assert second.returncode and b'another Teamtype daemon' in second.stderr + second.stdout
         assert p.replace('request') == 'applied'
         p.stop(signal.SIGKILL)
@@ -133,8 +155,10 @@ def local(root, binary):
         assert p.replace('noop', 'anchor') == 'unchanged'
         print('PASS exclusive writer, SIGKILL, offline edit, parallel retries, legacy client')
         point = {'line': 0, 'character': 0}
-        request = dict(operationId='editor', baseHash=hashlib.sha256(p.path.read_bytes()).hexdigest(),
-                       revision=0, delta=[{'range': {'start': point, 'end': point}, 'replacement': '🙂'}])
+        request = {
+            'operationId': 'editor', 'baseHash': hashlib.sha256(p.path.read_bytes()).hexdigest(),
+            'revision': 0, 'delta': [{'range': {'start': point, 'end': point}, 'replacement': '🙂'}],
+        }
         with p.rpc() as call:
             for bad in [{'revision': 90}, {'baseHash': 'expired'}, {'delta': request['delta'] * 2}]:
                 assert 'error' in call('edit', **(request | bad))
@@ -162,9 +186,11 @@ def local(root, binary):
         assert p.replace('io', 'anchor?') == 'applied'
         assert p.path.read_bytes() == before.replace(b'anchor', b'anchor?')
         print('PASS storage failure before publish, restart, SIGTERM and SIGINT')
-        clear = dict(operationId='clear', saveEmpty=True, revision=0,
-                     baseHash=hashlib.sha256(p.path.read_bytes()).hexdigest(),
-                     delta=[{'range': {'start': point, 'end': {'line': 2, 'character': 0}}, 'replacement': ''}])
+        clear = {
+            'operationId': 'clear', 'saveEmpty': True, 'revision': 0,
+            'baseHash': hashlib.sha256(p.path.read_bytes()).hexdigest(),
+            'delta': [{'range': {'start': point, 'end': {'line': 2, 'character': 0}}, 'replacement': ''}],
+        }
         with p.rpc() as call:
             assert call('edit', notification='saveEmpty', **clear)['method'] == 'saveEmpty'
             assert (p.state / 'pending-v1').is_file() and p.path.read_bytes()
@@ -193,8 +219,10 @@ def mixed(root, binary, stock, role, sig):
         host.start()
         address = host.address()
         (guest.state / 'config').write_bytes(b'peer=' + address + b'\n')
-        time.sleep(5)  # Iroh publishes the disposable address asynchronously.
+        if guest.exe != binary:
+            host.wait_published()
         guest.start()
+        guest.wait_connected()
         wait_for(lambda: guest.path.exists() and guest.path.read_bytes() == initial, 'initial sync', 30)
         assert not (guest.root / 'ignored.bin').exists()
         time.sleep(1.2)  # Stock 0.9.3 saves at most once per second.
@@ -211,8 +239,10 @@ def mixed(root, binary, stock, role, sig):
         receiver.start()
         if receiver is host:
             assert host.address() == address
-            time.sleep(5)
+            if guest.exe != binary:
+                host.wait_published()
             guest.start()
+        guest.wait_connected()
         (writer.root / 'tick').write_bytes(b'2')
         wait_for(lambda: (receiver.root / 'tick').read_bytes() == b'2', 'resync', 60)
         blob = receiver.root / 'sub' / 'data.bin'

@@ -7,13 +7,11 @@ import os
 import pwd
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-
 
 SHARE = Path.home() / 'teamtype_share'
 STATE = Path.home() / '.local/state/teamtype'
@@ -41,15 +39,21 @@ def project(name):
     return path
 
 
-def code(name):
+def code(name, *, wait_dns=False):
     project(name)
     unit('is-active', name, '--quiet')
     output = STATE / f'{name}.log'
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         if output.is_file():
-            matches = ADDRESS.findall(output.read_text(encoding='utf-8', errors='replace'))
+            log = output.read_text(encoding='utf-8', errors='replace')
+            matches = ADDRESS.findall(log)
             if matches:
+                if wait_dns and 'Checking share address via DNS.' in log and 'Share address confirmed via DNS.' not in log:
+                    if 'Share address unconfirmed via DNS.' not in log and time.monotonic() + 0.4 < deadline:
+                        time.sleep(0.2)
+                        continue
+                    print('DNS publication is still unconfirmed. Older clients may need to retry.', file=sys.stderr)
                 return 'peer=' + matches[-1]
         time.sleep(0.2)
     raise ValueError(f'Teamtype has not published a code for {name}.')
@@ -76,13 +80,13 @@ def restart(name):
     else:
         names = [name]
 
-    for name in names:
-        key = project(name) / '.teamtype/key'
+    for project_name in names:
+        key = project(project_name) / '.teamtype/key'
         if not key.is_file():
-            raise ValueError(f'Missing Teamtype identity for {name}.')
-        unit('restart', name)
-        code(name)
-        print(f'Restarted {name}')
+            raise ValueError(f'Missing Teamtype identity for {project_name}.')
+        unit('restart', project_name)
+        code(project_name)
+        print(f'Restarted {project_name}')
 
 
 def create(name):
@@ -100,7 +104,7 @@ def create(name):
             draft.rename(path)
     project(name)
     unit('enable', name, '--now')
-    print(code(name))
+    print(code(name, wait_dns=True))
 
 
 def delete(name):
@@ -165,27 +169,32 @@ def reset_code(name):
     metadata = path / '.teamtype'
     if metadata.is_symlink() or not metadata.is_dir():
         raise ValueError(f'Missing Teamtype state for {name}. Start the project first.')
-    backup = Path(tempfile.mkdtemp(prefix='.reset-', dir=SHARE))
-    previous = backup / 'previous'
+    key = metadata / 'key'
+    if key.is_symlink() or not key.is_file():
+        raise ValueError(f'Missing Teamtype identity for {name}. Start the project first.')
+    # Only the key determines the share address. The document and recovery
+    # records can contain acknowledged edits that are not in the worktree yet.
+    backup = Path(tempfile.mkdtemp(prefix='.reset-', dir=metadata))
+    previous = backup / 'key'
     unit('stop', name)
-    metadata.rename(previous)
     try:
+        key.rename(previous)
         unit('start', name)
-        new_code = code(name)
+        new_code = code(name, wait_dns=True)
     except (OSError, ValueError, subprocess.CalledProcessError):
         unit('stop', name)
-        if os.path.lexists(metadata):
-            metadata.rename(backup / 'failed')
-        previous.rename(metadata)
+        if previous.exists():
+            previous.replace(key)
         unit('start', name)
-        shutil.rmtree(backup)
+        backup.rmdir()
         raise
-    shutil.rmtree(backup)
+    previous.unlink()
+    backup.rmdir()
     print(new_code)
 
 
 def show_code(name):
-    print(code(name))
+    print(code(name, wait_dns=True))
 
 
 def main():

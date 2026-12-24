@@ -1,5 +1,5 @@
 [Unit]
-Description=Update Teamtype to the latest stable release daily
+Description=Check for stable and beta Teamtype Linux releases daily
 
 [Timer]
 OnCalendar=daily

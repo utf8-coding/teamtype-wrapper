@@ -136,7 +136,11 @@ class Editor:
 
     def _receive(self, deadline):
         while True:
+            if time.monotonic() >= deadline:
+                raise TeamtypeError("timeout", "Teamtype request timed out.")
             header_end = self.inbox.find(b"\r\n\r\n")
+            if header_end > 8192 or (header_end < 0 and len(self.inbox) > 8192):
+                raise TeamtypeError("protocol_error", "Invalid Teamtype response header.")
             if header_end >= 0:
                 header = self.inbox[:header_end].split(b"\r\n")
                 lengths = [line.partition(b":")[2].strip() for line in header
@@ -151,9 +155,10 @@ class Editor:
                 if len(self.inbox) >= end:
                     data = self.inbox[start:end]
                     del self.inbox[:end]
-                    return json.loads(data)
-            if header_end > 8192 or (header_end < 0 and len(self.inbox) > 8192):
-                raise TeamtypeError("protocol_error", "Invalid Teamtype response header.")
+                    message = json.loads(data)
+                    if not isinstance(message, dict) or ("error" in message and not isinstance(message["error"], dict)):
+                        raise TeamtypeError("protocol_error", "Invalid Teamtype response object.")
+                    return message
             remaining = deadline - time.monotonic()
             if remaining <= 0 or (self.reader is not None and not self.reader.select(remaining)):
                 raise TeamtypeError("timeout", "Teamtype request timed out.")
@@ -219,7 +224,10 @@ class Editor:
                     raise TeamtypeError("protocol_error", "Unexpected Teamtype request result.")
                 return
             if message.get("method") == "edit":
-                self._remote_edit(message["params"])
+                try:
+                    self._remote_edit(message["params"])
+                except (KeyError, TypeError, IndexError) as exc:
+                    raise TeamtypeError("protocol_error", "Invalid Teamtype edit notification.") from exc
 
     def barrier(self):
         # v0.9.3 sends the open/edit notifications before handling the next request.
@@ -280,7 +288,14 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8, 
         if not _lf_text(text) or len(text.encode("utf-8")) > MAX_TEXT:
             raise TeamtypeError("unsupported_text", "Use UTF-8 text with LF line endings and at most 2 MiB.")
     workspace = _root(root)
-    content, uri = _read(workspace, path)
+    try:
+        content, uri = _read(workspace, path)
+    except TeamtypeError as exc:
+        if operation_id is None or not isinstance(exc.__cause__, FileNotFoundError):
+            raise
+        # replaceOnce checks its durable receipt before looking up a deleted file.
+        # Preserve the original lexical URI so replays use the original fingerprint.
+        content, uri = '', (workspace / path).as_uri()
     if not _lf_text(content):
         raise TeamtypeError("unsupported_text", "Editing requires LF line endings.")
     socket_path = workspace / ".teamtype" / "socket"
@@ -290,7 +305,7 @@ def edit_file(path, old_text, new_text, *, root=None, teamtype=None, timeout=8, 
     teamtype = teamtype or _teamtype_binary()
     version = subprocess.run([teamtype, "--version"], cwd=workspace, check=True,
                              capture_output=True, text=True, timeout=timeout)
-    if not re.match(r"^teamtype (?:0\.9\.3|0\.1\.\d+(?:_beta|_canary)?)(?:\s|$)", version.stdout):
+    if not re.match(r"^teamtype (?:0\.9\.3|0\.1\.\d+(?:_alpha|_beta|_canary)?)(?:\s|$)", version.stdout):
         raise TeamtypeError("unsupported_version", "Expected Teamtype 0.9.3 or the 0.1 fork.")
     with subprocess.Popen([teamtype, "client"], cwd=workspace, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:

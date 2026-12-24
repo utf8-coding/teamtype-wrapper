@@ -32,7 +32,7 @@ if [[ ! -x $binary ]]; then
     fi
 fi
 version=$("$binary" --version)
-[[ $version =~ ^teamtype\ [0-9]+\.[0-9]+\.[0-9]+($|[[:space:]]) ]]
+[[ $version =~ ^teamtype\ [0-9]+\.[0-9]+\.[0-9]+(_beta)?($|[[:space:]]) ]]
 if [[ $binary != /usr/local/bin/teamtype ]]; then
     install -m 0755 "$binary" /usr/local/bin/teamtype
 fi

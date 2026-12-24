@@ -21,13 +21,13 @@ for arch in (('x86_64',) if windows else ('x86_64', 'aarch64')):
             raise ValueError('Windows release checksum mismatch')
         members = ('teamtype.exe', 'AGPL-3.0-or-later.txt', 'iroh-quinn-udp-MIT.txt')
         guide = 'WINDOWS.md'
-        target = output / 'teamtype-wrapper-v0.1.3_canary-windows-x86_64.tar.gz'
+        target = output / 'teamtype-wrapper-v0.1.5_alpha-windows-x86_64.tar.gz'
     else:
         if checksum not in (root / 'deploy/install-teamtype').read_text():
             raise ValueError('Archive not pinned in the installer')
         members = ('teamtype', 'AGPL-3.0-or-later.txt')
         guide = 'AGENTS.md'
-        target = output / f'teamtype-wrapper-v0.1.2_beta-linux-{arch}.tar.gz'
+        target = output / f'teamtype-wrapper-v0.1.4_beta-linux-{arch}.tar.gz'
     with tarfile.open(archive) as original:
         files = {name: original.extractfile(name).read() for name in members}
     files['AGENTS.md'] = (root / 'release' / guide).read_bytes()

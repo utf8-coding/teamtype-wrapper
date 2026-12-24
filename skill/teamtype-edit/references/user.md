@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.1.2_beta<br/>沿用现有 VS Code 扩展"]
+    install["安装 Linux Beta 或 Windows Alpha<br/>沿用现有 VS Code 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]
@@ -17,9 +17,9 @@ flowchart LR
 
 ## 安装 Teamtype
 
-从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/utf8coding-fix` 安装到 `/usr/local/bin/teamtype`。
+从[Linux Beta 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.4_beta)下载适合当前架构的包，解压后让 Agent 按 `AGENTS.md` 操作。有仓库源码时也可运行 `sudo bash deploy/install-teamtype`，将校验过的 `utf8-coding/utf8coding-fix` 安装到 `/usr/local/bin/teamtype`。
 
-在 Windows x64 上，从 [Canary 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)下载运行包，在同步目录之外解压，让 Agent 按 `AGENTS.md` 安装。用 PowerShell 运行 `teamtype --version` 核对版本。若使用 WSL，请在 WSL 内安装 Linux 版，并把项目放在 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
+在 Windows x64 上，从 [Alpha 发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.5_alpha)下载运行包，在同步目录之外解压，让 Agent 按 `AGENTS.md` 安装。用 PowerShell 运行 `teamtype --version` 核对版本。若使用 WSL，请在 WSL 内安装 Linux 版，并把项目放在 Linux 主目录下。现有 VS Code 扩展可以继续使用。首次使用 VS Code 时，在运行 `teamtype join` 的同一环境安装 `teamtype.teamtype` 扩展。
 
 ```sh
 code --install-extension teamtype.teamtype

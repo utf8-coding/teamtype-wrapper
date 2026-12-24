@@ -1,15 +1,16 @@
-这次把 Teamtype 程序也打进了压缩包。解压后，把目录交给 Agent 就能安装，省去了单独下载程序和配置路径的步骤。
+Linux Beta 修复了 VS Code 快速输入时同步进程退出、远端编辑被重复发回，以及部分特殊文件名导致的同步问题。使用本地 VS Code、WSL 或 Remote SSH 时，请在运行 `teamtype join` 的环境里更新程序，继续使用原来的项目、共享码和扩展。
 
 ### 这次改了什么
 
-- **修复重启后同一段文字出现两次的问题。** 旧版收到一段文字后，可能已经更新了文件，却还没保存编辑历史就退出了。重启时，它会把这段文字当成一次新的离线输入。本版先保存编辑记录，再更新文件。重启时先完成上次中断的写入，再同步你离线期间的修改。
-- **降低打开老项目时的内存峰值。** 程序会分批读取历史，定期保存快照。在同一份测试历史上，首次启动的内存峰值从 1,294 MiB 降至 341 MiB，耗时从 4.31 秒增至 6.55 秒。保存快照后再启动只用了 1.02 秒。[查看测试条件和数据](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.2_beta)。
-- **Agent 断线后可以重试同一次编辑。** 新版 `teamtype-edit` 支持给修改指定 `operation_id`。如果 Agent 提交后没收到回复，用相同 ID 和参数在原项目重试，已经写入的内容只会出现一次。
+- 编辑器只保存了部分修改时，程序会从最后确认的版本合并离线输入和撤销。两个人独立输入相同文字时，会保留两笔操作。中间版本被覆盖且没有保存记录时仍可能出现重复，详见[测试记录](https://github.com/utf8-coding/teamtype-wrapper/blob/v0.1.4_beta/durable/TEST-RESULTS.md)。
+- 首次加入失败会自动重试。已有项目可以离线启动，恢复连接后继续同步。
+- 更新管理脚本后，`reset-code` 更换共享码时会保留编辑历史和待恢复的修改。
+- Agent 在提交后断线，可以用同一操作 ID 重试。即使文件后来被删，脚本也能查到已经完成的操作。
 
 ### 下载和安装
 
-按 `uname -m` 的结果选择 [Linux x86-64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.2_beta/teamtype-wrapper-v0.1.2_beta-linux-x86_64.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.2_beta/teamtype-wrapper-v0.1.2_beta-linux-aarch64.tar.gz)。解压后，给 Agent 发这句话就行。
+按 `uname -m` 选择 [Linux x86-64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.4_beta/teamtype-wrapper-v0.1.4_beta-linux-x86_64.tar.gz) 或 [Linux ARM64](https://github.com/utf8-coding/teamtype-wrapper/releases/download/v0.1.4_beta/teamtype-wrapper-v0.1.4_beta-linux-aarch64.tar.gz)。解压后，把下面这句话发给 Agent。
 
 > 请按解压目录里的 AGENTS.md 安装 Teamtype，并把 teamtype-edit 技能更新到最新版。
 
-**已经在用 Teamtype？** 停止本机的同步进程，替换原来的 `teamtype`，再按原命令启动。项目目录、共享码和 VS Code 扩展都可以沿用。如果你装过 `v0.1.1` 的技能包，推荐一起更新 [teamtype-edit](https://github.com/utf8-coding/teamtype-wrapper/tree/main/skill/teamtype-edit)，让 Agent 识别新版程序并使用断线重试。
+推荐同时更新 [teamtype-edit](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.4_beta/skill/teamtype-edit)。程序和对应源码见 [utf8coding-fix](https://github.com/utf8-coding/utf8coding-fix/releases/tag/v0.1.4_beta)。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Follow the fork's Linux releases, excluding Windows canaries."""
+"""Follow stable and beta Linux releases from the Teamtype fork."""
 
 import fcntl
 import hashlib
@@ -53,6 +53,13 @@ def binary_version(binary, as_user):
     if len(words) < 2 or words[0] != 'teamtype':
         raise ValueError(f'Unexpected --version output from {binary}')
     return version_number(words[1])
+
+
+def needs_update(installed, latest):
+    # The fork started a new version series after upstream 0.9.3.
+    if installed == (0, 9, 3, True) and latest[:2] == (0, 1):
+        return latest >= (0, 1, 2, False)
+    return latest > installed
 
 
 def download_binary(release, directory):
@@ -127,7 +134,7 @@ def install_binary(candidate, directory, user, as_user, latest):
         except BlockingIOError as exc:
             raise RuntimeError('Teamtype admin has another operation in progress') from exc
 
-        if binary_version(TEAMTYPE, as_user) >= latest:
+        if not needs_update(binary_version(TEAMTYPE, as_user), latest):
             return
         runtime = f'/run/user/{user.pw_uid}'
         systemctl = [*as_user, '/usr/bin/env', f'XDG_RUNTIME_DIR={runtime}',
@@ -171,7 +178,7 @@ def main():
         if release is None:
             return 0
         latest = version_number(release['tag_name'])
-        if latest <= installed:
+        if not needs_update(installed, latest):
             return 0
 
         with tempfile.TemporaryDirectory(prefix='.teamtype-update.', dir=TEAMTYPE.parent) as scratch:

@@ -1,12 +1,12 @@
-# Windows x64 · Teamtype 0.1.3_canary
+# Windows x64 · Teamtype 0.1.5_alpha
 
-在同步项目之外解压。按 `SHA256SUMS` 核对文件，用 PowerShell 运行 `.\teamtype.exe --version`，确认显示 `0.1.3_canary`。
+在同步项目之外解压。按 `SHA256SUMS` 核对文件，用 PowerShell 运行 `.\teamtype.exe --version`，确认显示 `0.1.5_alpha`。
 
 ## 安装
 
 将 `teamtype.exe` 放到用户的 `%LOCALAPPDATA%\Programs\Teamtype`，把该目录加入用户 `Path`。如果已有安装，关闭正在使用该程序的进程，替换原路径的可执行文件即可。重开 PowerShell，执行 `Get-Command teamtype` 和 `teamtype --version` 核对路径和版本。重开 VS Code 让它读到新的 `Path`。原有 `teamtype.teamtype` 扩展可继续使用。
 
-推荐从 [teamtype-edit](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.3_canary/skill/teamtype-edit) 更新完整技能。需要 Agent 编辑文件时使用 Windows Python 3.13 运行 `scripts/teamtype_wrapper.py`，按技能里的编辑指南发送 UTF-8 JSON。
+推荐从 [teamtype-edit](https://github.com/utf8-coding/teamtype-wrapper/tree/v0.1.5_alpha/skill/teamtype-edit) 更新完整技能。旧脚本可能无法识别 Alpha 版本。需要 Agent 编辑文件时使用 Windows Python 3.13 运行 `scripts/teamtype_wrapper.py`，按技能里的编辑指南发送 UTF-8 JSON。
 
 ## 加入已有项目
 

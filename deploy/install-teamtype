@@ -6,17 +6,17 @@ if (( $# > 1 )); then
     exit 2
 fi
 
-version=0.1.2_beta
+version=0.1.4_beta
 bin_dir=${1:-/usr/local/bin}
 platform="$(uname -s):$(uname -m)"
 case "$platform" in
     Linux:x86_64)
         asset=x86_64-unknown-linux-musl
-        digest=79860cf5a375e85c5dff777ef67ae6b3671b0c56647671884bf397ac6fbaf0a8
+        digest=be30064ec11828dd8ac37cc8c087cbf2332202403d4167f64107af384d24ed2c
         ;;
     Linux:aarch64)
         asset=aarch64-unknown-linux-musl
-        digest=c08c0532d95f9c1976d93cb5c6f13b83f633fc36efab40cf0ea0b348dfb72dca
+        digest=1f52232634f9a89f9f4aaa44066539dd275d693d3a0d2f858960f5f91c1f36a1
         ;;
     *)
         printf 'No Teamtype release package for %s.\n' "$platform" >&2

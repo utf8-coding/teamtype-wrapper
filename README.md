@@ -8,15 +8,15 @@
 | 成员 | Linux x86-64、ARM64、Windows x64、WSL | [Linux 安装脚本](deploy/install-teamtype) · [成员指南](skill/teamtype-edit/references/user.md) |
 | Agent | 已同步的本地目录 | [`teamtype-edit` 技能](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/SKILL.md) · [编辑指南](https://github.com/utf8-coding/teamtype-wrapper/blob/main/skill/teamtype-edit/references/edit.md) |
 
-## Windows x64 预览版 v0.1.3_canary
+## Windows x64 Alpha · v0.1.5_alpha
 
-下载 [Windows 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.3_canary)，让 Agent 按包内的 `AGENTS.md` 安装，并更新 [teamtype-edit 技能](skill/teamtype-edit)。可在 PowerShell 中直接运行 `teamtype join`，沿用原共享码和 VS Code 扩展。程序来自 [utf8coding-fix 的 windows-canary 分支](https://github.com/utf8-coding/utf8coding-fix/tree/windows-canary)，Windows 适配代码由 AI 编写。
+下载 [Windows 解压运行包](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.5_alpha)，让 Agent 按包内的 `AGENTS.md` 安装，并更新 [teamtype-edit 技能](skill/teamtype-edit)。可在 PowerShell 中直接运行 `teamtype join`，沿用原共享码和 VS Code 扩展。程序来自 [utf8coding-fix 的 windows-canary 分支](https://github.com/utf8-coding/utf8coding-fix/tree/windows-canary)，Windows 适配代码由 AI 编写。
 
-## Linux 预览版 v0.1.2_beta
+## Linux Beta · v0.1.4_beta
 
-从[发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.2_beta)下载对应架构的 `tar.gz`，解压后让 Agent 按包内的 `AGENTS.md` 安装。解压后可直接运行 `./teamtype --version`。现有成员可以继续使用官方 0.9.3 和原来的 VS Code 扩展。
+从[发布页](https://github.com/utf8-coding/teamtype-wrapper/releases/tag/v0.1.4_beta)下载对应架构的 `tar.gz`，解压后让 Agent 按包内的 `AGENTS.md` 安装。解压后可直接运行 `./teamtype --version`。现有成员可以继续使用官方 0.9.3 和原来的 VS Code 扩展。
 
-此版本采用 [utf8-coding/utf8coding-fix](https://github.com/utf8-coding/utf8coding-fix) 的 Linux 分支。AI 参与了本次修改，主要改进是防止重启时重复导入同一次编辑、降低历史加载时的内存峰值，并支持脚本按操作 ID 重试。[构建和恢复说明](durable/README.md)列出了升级和回退步骤。
+此版本采用 [utf8-coding/utf8coding-fix](https://github.com/utf8-coding/utf8coding-fix) 的 Linux 分支。AI 参与了本次修改，修复了快速输入时后台退出、编辑器重复发回远端修改等问题，改善了离线恢复和重连。详见[构建和恢复说明](durable/README.md)及[测试记录](durable/TEST-RESULTS.md)。
 
 ## 安装
 
@@ -46,7 +46,7 @@ SSH 连接配置、项目管理命令和自动更新维护见[管理员指南](h
 curl -fsSL https://raw.githubusercontent.com/utf8-coding/teamtype-wrapper/main/deploy/install-teamtype | sudo bash
 ```
 
-脚本会校验 `utf8-coding/utf8coding-fix` 的 `0.1.2_beta` 预编译包，默认安装到 `/usr/local/bin/teamtype`，支持 x86-64 和 ARM64 Linux。安装后运行 `teamtype --version` 核对版本。
+脚本会校验 `utf8-coding/utf8coding-fix` 的 `0.1.4_beta` 预编译包，默认安装到 `/usr/local/bin/teamtype`，支持 x86-64 和 ARM64 Linux。安装后运行 `teamtype --version` 核对版本。
 
 在 VS Code 里协同编辑还需要安装 Teamtype 扩展 `teamtype.teamtype`。在运行 `teamtype join` 的同一环境（本机、WSL 或 VS Code Remote 的远端）的扩展面板里搜索 Teamtype 安装，或在对应环境执行：
 
@@ -83,7 +83,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    install["安装 Teamtype 0.1.2_beta<br/>沿用现有 VS Code 扩展"]
+    install["安装 Linux Beta 或 Windows Alpha<br/>沿用现有 VS Code 扩展"]
     config["空目录 &lt;PROJECT_DIR&gt;<br/>写入 peer=&lt;PEER_ADDRESS&gt; → .teamtype/config<br/>权限：目录 700 · 文件 600"]
     join["运行 teamtype join<br/>无参数，常驻同步"]
     vscode["VS Code 协同编辑"]

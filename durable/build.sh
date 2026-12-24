@@ -25,7 +25,7 @@ export CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_DEBUG=0
 cargo test --locked -p teamtype
 cargo build --locked --release --target "$target" -p teamtype --bin teamtype
 install -m 755 "$CARGO_TARGET_DIR/$target/release/teamtype" "$out/teamtype"
-"$out/teamtype" --version | grep -F 'teamtype 0.1.2_beta (durable-v1 '
+"$out/teamtype" --version | grep -F 'teamtype 0.1.4_beta (durable-v1 '
 cp LICENSES/AGPL-3.0-or-later.txt "$out/"
 if [[ ${BUILD_EDITOR:-0} == 1 ]]; then
     cd vscode-plugin
