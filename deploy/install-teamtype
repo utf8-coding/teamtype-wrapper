@@ -39,7 +39,12 @@ fi
 scratch=$(mktemp -d "$bin_dir/.teamtype-install.XXXXXXXX")
 trap 'rm -f -- "$scratch/archive.tar.gz" "$scratch/teamtype"; rmdir -- "$scratch"' EXIT
 
-curl -fsSL --connect-timeout 10 --max-time 120 \
+retry=(--retry 3 --retry-delay 1 --retry-max-time 90)
+# curl 7.71+ can also retry a reset during TLS negotiation or a partial transfer.
+if [[ $(curl --help all 2>/dev/null) == *--retry-all-errors* ]]; then
+    retry+=(--retry-all-errors)
+fi
+curl -fsSL --connect-timeout 10 --max-time 120 "${retry[@]}" \
     "https://github.com/utf8-coding/utf8coding-fix/releases/download/v$version/teamtype-$asset.tar.gz" \
     -o "$scratch/archive.tar.gz"
 (cd -- "$scratch" && printf '%s  archive.tar.gz\n' "$digest" | "${checksum[@]}" -c)
